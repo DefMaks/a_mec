@@ -2,6 +2,8 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole } from '@/types/database.types';
+import { createClient } from '@/lib/supabase/client';
+import { IS_PROD } from '@/lib/config';
 
 export interface RoleInfo {
   role: UserRole;
@@ -95,20 +97,89 @@ const RoleContext = createContext<RoleContextType | undefined>(undefined);
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<UserRole>('admin');
+  const [authProfile, setAuthProfile] = useState<{ id?: string; email?: string; name?: string } | null>(null);
 
   useEffect(() => {
-    const savedRole = localStorage.getItem('a_mec_active_role') as UserRole;
-    if (savedRole && ROLE_DEFINITIONS[savedRole]) {
-      setRoleState(savedRole);
-    }
+    const supabase = createClient();
+
+    // 1. Détection prioritaire via la session active Supabase Auth
+    const checkAuthSession = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const userMetaRole = user.user_metadata?.role as UserRole;
+          let detectedRole: UserRole | null = null;
+
+          if (userMetaRole && ROLE_DEFINITIONS[userMetaRole]) {
+            detectedRole = userMetaRole;
+          } else {
+            // Interroger profiles si non renseigné dans metadata
+            const { data: profile } = await supabase
+              .from('profiles')
+              .select('role, nom_complet')
+              .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+              .maybeSingle();
+
+            if (profile?.role && ROLE_DEFINITIONS[profile.role]) {
+              detectedRole = profile.role as UserRole;
+            }
+          }
+
+          // Déduire le rôle par email connu si non défini
+          if (!detectedRole) {
+            const email = (user.email || '').toLowerCase();
+            if (email === 'admin@defmaks.com' || email.includes('superadmin')) {
+              detectedRole = 'super_admin';
+            } else if (email === 'mec@defmaks.com' || email.includes('teacher') || email.includes('prof')) {
+              detectedRole = 'teacher';
+            } else if (email.includes('parent')) {
+              detectedRole = 'parent';
+            }
+          }
+
+          if (detectedRole) {
+            setRoleState(detectedRole);
+            setAuthProfile({
+              id: user.id,
+              email: user.email || '',
+              name: user.user_metadata?.nom_complet || user.email?.split('@')[0],
+            });
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Session check warning:', err);
+      }
+
+      // 2. Fallback de développement si pas de session Supabase active
+      const savedRole = localStorage.getItem('a_mec_active_role') as UserRole;
+      if (savedRole && ROLE_DEFINITIONS[savedRole]) {
+        setRoleState(savedRole);
+      }
+    };
+
+    checkAuthSession();
   }, []);
 
   const setRole = (newRole: UserRole) => {
+    // En production stricte, interdire le switch arbitraire sauf pour le super_admin
+    if (IS_PROD && role !== 'super_admin') {
+      console.warn('Le changement de rôle est verrouillé par la session Supabase en production.');
+      return;
+    }
     setRoleState(newRole);
-    localStorage.setItem('a_mec_active_role', newRole);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('a_mec_active_role', newRole);
+    }
   };
 
-  const roleInfo = ROLE_DEFINITIONS[role] || ROLE_DEFINITIONS.admin;
+  const baseDef = ROLE_DEFINITIONS[role] || ROLE_DEFINITIONS.admin;
+  const roleInfo: RoleInfo = {
+    ...baseDef,
+    userName: authProfile?.name || baseDef.userName,
+    userEmail: authProfile?.email || baseDef.userEmail,
+    authUserId: authProfile?.id || baseDef.authUserId,
+  };
 
   return (
     <RoleContext.Provider

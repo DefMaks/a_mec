@@ -28,6 +28,7 @@ import {
   Image as ImageIcon,
   UserPlus,
   Loader2,
+  Smartphone,
 } from 'lucide-react';
 
 interface NavItem {
@@ -88,6 +89,12 @@ export function Sidebar() {
         ],
       },
       {
+        title: 'Application Mobile Élèves',
+        items: [
+          { label: 'Télécharger APK & QR Code', href: '/telecharger', icon: Smartphone, badge: 'APK' },
+        ],
+      },
+      {
         title: 'Configuration & Système',
         items: [
           { label: 'Paramètres Établissement', href: '/settings', icon: Settings },
@@ -114,6 +121,7 @@ export function Sidebar() {
         title: 'Communication',
         items: [
           { label: 'Chat avec Élèves & École', href: '/chat', icon: MessageSquare },
+          { label: 'App Élève (APK & QR Code)', href: '/telecharger', icon: Smartphone, badge: 'APK' },
         ],
       },
       {
@@ -142,6 +150,7 @@ export function Sidebar() {
         title: 'Communication',
         items: [
           { label: 'Messagerie Directe Profs', href: '/chat', icon: MessageSquare },
+          { label: 'Télécharger App Élève (APK)', href: '/telecharger', icon: Smartphone, badge: 'APK' },
         ],
       },
       {

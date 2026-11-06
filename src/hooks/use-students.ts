@@ -50,17 +50,40 @@ export function useStudents(classId?: string, isSuperAdmin: boolean = false, par
           rawData = data;
         }
       } catch (err: any) {
-        console.error('Erreur chargement students:', err?.message);
+        console.error('Erreur chargement students Supabase:', err?.message);
       }
 
-      // Récupérer les étudiants locaux (créés ou inscrits via l'interface)
+      // 1. Récupérer les étudiants synchronisés sur le serveur partagé multi-appareils (/api/sync)
+      let serverSyncStudents: any[] = [];
+      try {
+        const syncRes = await fetch('/api/sync?type=students', { cache: 'no-store' });
+        if (syncRes.ok) {
+          const syncJson = await syncRes.json();
+          if (syncJson.success && Array.isArray(syncJson.data)) {
+            serverSyncStudents = syncJson.data;
+          }
+        }
+      } catch (syncErr: any) {
+        console.warn('Erreur lecture /api/sync students:', syncErr?.message);
+      }
+
+      // 2. Récupérer les étudiants en cache local de secours
       const localStudents = getStoredStudents();
 
-      // Fusionner: rawData (Supabase) + localStudents
+      // 3. Fusionner : Supabase (prioritaire) + Sync Serveur + Local Fallback
       const mergedList: any[] = [...rawData];
 
+      serverSyncStudents.forEach((ss) => {
+        const existingIdx = mergedList.findIndex((m) => m.id === ss.id || (ss.code_acces && m.code_acces === ss.code_acces));
+        if (existingIdx >= 0) {
+          mergedList[existingIdx] = { ...mergedList[existingIdx], ...ss };
+        } else {
+          mergedList.push(ss);
+        }
+      });
+
       localStudents.forEach((ls) => {
-        if (!mergedList.some((m) => m.id === ls.id)) {
+        if (!mergedList.some((m) => m.id === ls.id || (ls.code_acces && m.code_acces === ls.code_acces))) {
           mergedList.push(ls);
         }
       });
@@ -233,32 +256,62 @@ export function useCreateStudent() {
         insertPayload.classe_id = studentData.classe_id;
       }
 
-      // Enregistrer dans localStorage
+      // 1. Sauvegarde sur le serveur partagé multi-appareils (/api/sync)
+      try {
+        await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_student',
+            payload: insertPayload,
+          }),
+        });
+      } catch (syncErr: any) {
+        console.warn('Erreur synchronisation serveur student:', syncErr?.message);
+      }
+
+      // 2. Enregistrer dans le cache local de secours
       const stored = getStoredStudents();
       saveStoredStudents([...stored, insertPayload]);
 
-      // Tenter l'insertion Supabase
+      // 3. Tenter l'insertion Supabase avec les colonnes compatibles
       try {
+        const isUUID = (val?: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val || '');
+        const supabaseRow: any = {
+          pseudonyme: pseudo,
+          code_acces: code,
+        };
+
+        if (isUUID(studentData.classe_id)) {
+          supabaseRow.classe_id = studentData.classe_id;
+        }
+        if (isUUID(studentData.parent_id)) {
+          supabaseRow.parent_id = studentData.parent_id;
+        }
+
         const { data, error } = await supabase
           .from('eleves')
-          .insert([
-            {
-              pseudonyme: pseudo,
-              nom_complet: name,
-              code_acces: code,
-              code_acces_actif: true,
-              matricule: insertPayload.matricule,
-              classe_id: studentData.classe_id,
-              parent_id: studentData.parent_id,
-            },
-          ])
+          .insert([supabaseRow])
           .select()
           .single();
 
         if (!error && data) {
-          return data;
+          // Mettre à jour l'ID réel dans /api/sync
+          try {
+            await fetch('/api/sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'save_student',
+                payload: { ...insertPayload, id: data.id },
+              }),
+            });
+          } catch {}
+          return { ...insertPayload, id: data.id };
         }
-      } catch {}
+      } catch (sbErr: any) {
+        console.warn('Avertissement insertion Supabase student:', sbErr?.message);
+      }
 
       return insertPayload;
     },

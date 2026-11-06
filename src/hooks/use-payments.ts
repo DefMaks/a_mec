@@ -157,7 +157,22 @@ export function useConfirmPaymentAndRenewCode() {
         }));
       }
 
-      // 2. Mettre à jour Supabase si possible
+      // 2. Mettre à jour Supabase et notifier le webhook callback pour persistance serveur
+      try {
+        await fetch('/api/payments/twiga/callback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            order_id: payload.orderId,
+            status: 1,
+            eleve_id: payload.eleveId,
+            duration_days: durationDays,
+          }),
+        });
+      } catch (cbErr) {
+        console.warn('Notification webhook callback non bloquante:', cbErr);
+      }
+
       try {
         await supabase
           .from('eleves')

@@ -18,6 +18,7 @@ interface SyncStore {
   quizzes: any[];
   courses: any[];
   chapitres: any[];
+  students: any[];
   quiz_attachments: Record<string, { quiz_id: string; quiz_titre?: string; chapitre_id: string; cours_id?: string; updated_at: string }>;
   updated_at: string;
 }
@@ -43,6 +44,34 @@ function getInitialStore(): SyncStore {
     quizzes: [],
     courses: [],
     chapitres: [],
+    students: [
+      {
+        id: 'child-ads-001',
+        pseudonyme: 'Joe M.',
+        nom_complet: 'Joe Mukendi',
+        code_acces: 'ADS-7842',
+        code_acces_actif: true,
+        matricule: 'ADS-2025-0042',
+        classe_id: '730145b3-b30f-4aff-b0ab-c7550849d5fe',
+        parent_id: 'c27a29c5-91b7-4d2b-96aa-a6c90a0a8f6f',
+        parent_nom: 'Famille Mukendi',
+        forfait_actif: 'annuel',
+        created_at: '2026-02-15T08:00:00.000Z',
+      },
+      {
+        id: 'child-ads-002',
+        pseudonyme: 'Sarah M.',
+        nom_complet: 'Sarah Mukendi',
+        code_acces: 'ADS-3319',
+        code_acces_actif: true,
+        matricule: 'ADS-2025-0098',
+        classe_id: '730145b3-b30f-4aff-b0ab-c7550849d5fe',
+        parent_id: 'c27a29c5-91b7-4d2b-96aa-a6c90a0a8f6f',
+        parent_nom: 'Famille Mukendi',
+        forfait_actif: 'trimestriel',
+        created_at: '2026-02-20T10:30:00.000Z',
+      },
+    ],
     quiz_attachments: {
       'f27f1eec-b8e7-4365-ace7-b9309a4371f0': {
         quiz_id: 'cb436cdb-c816-4183-91c5-b5cc4c9fce80',
@@ -95,6 +124,9 @@ export async function GET(req: NextRequest) {
     if (type === 'teachers') {
       return NextResponse.json({ success: true, data: store.teachers }, { headers: NO_CACHE_HEADERS });
     }
+    if (type === 'students') {
+      return NextResponse.json({ success: true, data: store.students || [] }, { headers: NO_CACHE_HEADERS });
+    }
     if (type === 'quizzes') {
       return NextResponse.json({ success: true, data: store.quizzes }, { headers: NO_CACHE_HEADERS });
     }
@@ -141,6 +173,32 @@ export async function POST(req: NextRequest) {
         store.teachers = store.teachers.filter((t) => t.id !== id);
         writeStore(store);
         return NextResponse.json({ success: true, count: store.teachers.length });
+      }
+
+      case 'save_student': {
+        const student = payload;
+        if (!student || !student.id) {
+          return NextResponse.json({ success: false, error: 'Données élève invalides' }, { status: 400 });
+        }
+        if (!store.students) store.students = [];
+        const existingIdx = store.students.findIndex(
+          (s) => s.id === student.id || (student.code_acces && s.code_acces === student.code_acces)
+        );
+        if (existingIdx >= 0) {
+          store.students[existingIdx] = { ...store.students[existingIdx], ...student };
+        } else {
+          store.students.unshift(student);
+        }
+        writeStore(store);
+        return NextResponse.json({ success: true, data: student, count: store.students.length });
+      }
+
+      case 'delete_student': {
+        const { id } = payload;
+        if (!store.students) store.students = [];
+        store.students = store.students.filter((s) => s.id !== id);
+        writeStore(store);
+        return NextResponse.json({ success: true, count: store.students.length });
       }
 
       case 'save_quiz': {

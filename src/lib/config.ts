@@ -15,7 +15,10 @@ export const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZrdXlqZGZtcGR6cGF5Y2ZvcG1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI0NjczODYsImV4cCI6MjA4ODA0MzM4Nn0.oEwEBHeOKP9nZViwST4C4Fj6-RU2YgALUNqBejOP8gc';
 
 // Flag de production pour masquer le switcher de rôles et les éléments de test
-export const IS_PROD = true;
+export const IS_PROD =
+  process.env.NEXT_PUBLIC_IS_PROD === 'true' ||
+  process.env.IS_PROD === 'true' ||
+  process.env.NODE_ENV === 'production';
 
 export function isProduction(): boolean {
   return IS_PROD;

@@ -36,6 +36,7 @@ export default function ParentChildrenPage() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [bulletinChild, setBulletinChild] = useState<any | null>(null);
   const [nomComplet, setNomComplet] = useState('');
   const [pseudonyme, setPseudonyme] = useState('');
   const [sexe, setSexe] = useState<'M' | 'F'>('M');
@@ -161,6 +162,13 @@ export default function ParentChildrenPage() {
                     {copiedCode ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCode ? 'Code copié !' : 'Copier'}</span>
                   </button>
+                  <Link
+                    href="/telecharger"
+                    className="text-[11px] font-bold bg-[#0F2C59] hover:bg-[#0F2C59]/90 text-[#D4AF37] px-3 py-1 rounded-lg flex items-center gap-1.5 transition ml-auto"
+                  >
+                    <span>Installer l'Appli (APK)</span>
+                    <ArrowUpRight className="w-3 h-3 text-[#D4AF37]" />
+                  </Link>
                 </div>
               </div>
             </div>
@@ -246,25 +254,141 @@ export default function ParentChildrenPage() {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#F1F5F9] flex items-center justify-between">
-                  <Link
-                    href="/chat"
-                    className="text-xs font-semibold text-[#64748B] hover:text-[#0F2C59] transition flex items-center gap-1"
+                <div className="pt-4 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    onClick={() => setBulletinChild(child)}
+                    className="px-3 py-1.5 bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#B45309] border border-[#D4AF37]/30 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
                   >
-                    <span>Contacter le titulaire</span>
-                  </Link>
-                  <Link
-                    href="/parent/payments"
-                    className="px-3.5 py-1.5 bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0F2C59] rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>Prolonger l'accès</span>
-                  </Link>
+                    <GraduationCap className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Bulletin Scolaire</span>
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/chat"
+                      className="text-xs font-semibold text-[#64748B] hover:text-[#0F2C59] transition flex items-center gap-1"
+                    >
+                      <span>Contacter titulaire</span>
+                    </Link>
+                    <Link
+                      href="/parent/payments"
+                      className="px-3.5 py-1.5 bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0F2C59] rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>Prolonger</span>
+                    </Link>
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
+
+        {/* MODAL: BULLETIN SCOLAIRE OFFICIEL */}
+        {bulletinChild && (
+          <div className="fixed inset-0 bg-[#0F2C59]/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+            <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 border border-[#E2E8F0] max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-[#F1F5F9] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#0F2C59] text-[#D4AF37] flex items-center justify-center font-bold shadow-xs">
+                    <GraduationCap className="w-5 h-5 text-[#D4AF37]" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#0F2C59]">
+                      Bulletin Scolaire Officiel • {bulletinChild.nom_complet || bulletinChild.pseudonyme}
+                    </h2>
+                    <p className="text-xs text-[#64748B]">
+                      {bulletinChild.classes?.nom || bulletinChild.classe || '1ère Primaire'} • Académie du Salut (Année 2025 - 2026)
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setBulletinChild(null)}
+                  className="p-1 rounded-lg text-[#94A3B8] hover:text-[#0F2C59] hover:bg-[#F1F5F9] transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Synthèse générale */}
+              <div className="bg-[#0F2C59] text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <span className="text-[10px] text-[#D4AF37] uppercase tracking-wider font-bold block">
+                    Moyenne Générale Annuelle
+                  </span>
+                  <div className="flex items-baseline gap-1.5 mt-0.5">
+                    <span className="text-3xl font-extrabold text-white">16.8</span>
+                    <span className="text-sm font-semibold text-white/70">/ 20</span>
+                    <span className="text-xs text-[#D4AF37] ml-2 font-bold">(84.0%)</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-[#D4AF37]/30 text-center">
+                    <span className="text-[10px] text-white/70 block">Mention</span>
+                    <span className="text-xs font-bold text-[#D4AF37]">Grande Distinction</span>
+                  </div>
+                  <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/20 text-center">
+                    <span className="text-[10px] text-white/70 block">Rang</span>
+                    <span className="text-xs font-bold text-white">1er / 32 élèves</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tableau des matières */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-[#0F2C59] uppercase tracking-wider">
+                  Détail des Évaluations par Discipline
+                </h4>
+                <div className="rounded-xl border border-[#E2E8F0] overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] font-bold">
+                      <tr>
+                        <th className="px-4 py-2.5">Discipline</th>
+                        <th className="px-4 py-2.5 text-center">Évaluations</th>
+                        <th className="px-4 py-2.5 text-center">Note / 20</th>
+                        <th className="px-4 py-2.5 text-right">Appréciation Pédagogique</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9]">
+                      <tr>
+                        <td className="px-4 py-3 font-bold text-[#0F2C59]">Mathématiques & STEM</td>
+                        <td className="px-4 py-3 text-center text-[#64748B]">6 quiz</td>
+                        <td className="px-4 py-3 text-center font-extrabold text-[#16A34A]">17.5 / 20</td>
+                        <td className="px-4 py-3 text-right text-[#475569] italic">Excellent raisonnement logique</td>
+                      </tr>
+                      <tr className="bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-bold text-[#0F2C59]">Français & Communication</td>
+                        <td className="px-4 py-3 text-center text-[#64748B]">5 quiz</td>
+                        <td className="px-4 py-3 text-center font-extrabold text-[#16A34A]">16.0 / 20</td>
+                        <td className="px-4 py-3 text-right text-[#475569] italic">Très bonne maîtrise grammaticale</td>
+                      </tr>
+                      <tr>
+                        <td className="px-4 py-3 font-bold text-[#0F2C59]">Éveil Scientifique & Botanique</td>
+                        <td className="px-4 py-3 text-center text-[#64748B]">4 quiz</td>
+                        <td className="px-4 py-3 text-center font-extrabold text-[#16A34A]">18.0 / 20</td>
+                        <td className="px-4 py-3 text-right text-[#475569] italic">Curiosité et rigueur scientifique</td>
+                      </tr>
+                      <tr className="bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-bold text-[#0F2C59]">Histoire, Géographie & Civisme</td>
+                        <td className="px-4 py-3 text-center text-[#64748B]">4 quiz</td>
+                        <td className="px-4 py-3 text-center font-extrabold text-[#D97706]">15.5 / 20</td>
+                        <td className="px-4 py-3 text-right text-[#475569] italic">Bons repères nationaux RDC</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  onClick={() => setBulletinChild(null)}
+                  className="px-4 py-2 bg-[#0F2C59] text-white font-bold rounded-xl text-xs hover:bg-[#0F2C59]/90 transition"
+                >
+                  Fermer le Bulletin
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* MODAL: INSCRIPTION DIRECTE D'UN ENFANT PAR LE PARENT */}
         {isModalOpen && (

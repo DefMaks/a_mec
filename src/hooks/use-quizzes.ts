@@ -300,6 +300,29 @@ export function useCreateQuiz() {
         questions: payload.questions,
       };
 
+      // 0. Insertion réelle dans la base de données Supabase
+      try {
+        const isUUID = (val?: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val || '');
+        const sbPayload: any = {
+          titre: payload.titre,
+          answers: { questions: structuredQuestions },
+        };
+        if (isUUID(payload.chapitre_id)) {
+          sbPayload.chapitre_id = payload.chapitre_id;
+        }
+        const { data: sbData, error: sbError } = await supabase
+          .from('quiz')
+          .insert([sbPayload])
+          .select()
+          .single();
+
+        if (!sbError && sbData) {
+          newQuizItem.id = sbData.id;
+        }
+      } catch (sbErr: any) {
+        console.warn('Avertissement insertion Supabase quiz:', sbErr?.message);
+      }
+
       // 1. Sauvegarde dans le service de synchronisation partagé multi-appareils
       try {
         await fetch('/api/sync', {

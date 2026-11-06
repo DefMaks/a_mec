@@ -69,6 +69,10 @@ testem.log
 .DS_Store
 Thumbs.db
 .env
+.env*.local
+.env.local
+.env.*
+*.tsbuildinfo
 
 # Next.js
 .next/
