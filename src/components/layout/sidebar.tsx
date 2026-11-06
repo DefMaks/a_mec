@@ -143,7 +143,7 @@ export function Sidebar() {
         items: [
           { label: 'Inscriptions & Admissions', href: '/parent/enrollment', icon: UserPlus, badge: 'Direct' },
           { label: 'Mes Enfants Inscrits', href: '/parent/children', icon: GraduationCap },
-          { label: 'Minerval & Frais Twiga', href: '/parent/payments', icon: CreditCard },
+          { label: 'Minerval & FraisTu peux fermer le ', href: '/parent/payments', icon: CreditCard },
         ],
       },
       {
@@ -164,9 +164,8 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`${
-        isCollapsed ? 'w-[76px]' : 'w-[268px]'
-      } bg-white text-[#1E293B] flex flex-col h-screen sticky top-0 border-r border-[#E2E8F0] shadow-sm z-30 select-none transition-all duration-300 ease-in-out`}
+      className={`${isCollapsed ? 'w-[76px]' : 'w-[268px]'
+        } bg-white text-[#1E293B] flex flex-col h-screen sticky top-0 border-r border-[#E2E8F0] shadow-sm z-30 select-none transition-all duration-300 ease-in-out`}
     >
       {/* Brand Header with Collapse Toggle */}
       <div className="p-3.5 border-b border-[#E2E8F0] flex items-center justify-between bg-[#F8FAFC]">
@@ -231,24 +230,21 @@ export function Sidebar() {
                   href={item.href}
                   prefetch={true}
                   title={isCollapsed ? item.label : undefined}
-                  className={`flex items-center ${
-                    isCollapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
-                  } rounded-xl text-xs font-medium transition-all group ${
-                    isActive
+                  className={`flex items-center ${isCollapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
+                    } rounded-xl text-xs font-medium transition-all group ${isActive
                       ? 'bg-[#EFF6FF] text-[#0F2C59] font-bold border-l-4 border-[#D4AF37] shadow-xs'
                       : isPending
-                      ? 'bg-[#EFF6FF]/70 text-[#0F2C59] font-semibold border-l-4 border-[#D4AF37] animate-pulse'
-                      : 'text-[#64748B] hover:text-[#0F2C59] hover:bg-[#F1F5F9]'
-                  }`}
+                        ? 'bg-[#EFF6FF]/70 text-[#0F2C59] font-semibold border-l-4 border-[#D4AF37] animate-pulse'
+                        : 'text-[#64748B] hover:text-[#0F2C59] hover:bg-[#F1F5F9]'
+                    }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {isPending && isCollapsed ? (
                       <Loader2 className="w-4 h-4 flex-shrink-0 text-[#D4AF37] animate-spin" />
                     ) : (
                       <Icon
-                        className={`w-4 h-4 flex-shrink-0 transition-colors ${
-                          isActive || isPending ? 'text-[#0F2C59]' : 'text-[#64748B] group-hover:text-[#0F2C59]'
-                        }`}
+                        className={`w-4 h-4 flex-shrink-0 transition-colors ${isActive || isPending ? 'text-[#0F2C59]' : 'text-[#64748B] group-hover:text-[#0F2C59]'
+                          }`}
                       />
                     )}
                     {!isCollapsed && <span className="truncate">{item.label}</span>}
@@ -261,11 +257,10 @@ export function Sidebar() {
                       )}
                       {item.badge && !isPending && (
                         <span
-                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
-                            isActive
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${isActive
                               ? 'bg-[#0F2C59] text-[#D4AF37]'
                               : 'bg-[#F1F5F9] text-[#64748B] group-hover:bg-[#E2E8F0]'
-                          }`}
+                            }`}
                         >
                           {item.badge}
                         </span>
