@@ -112,7 +112,7 @@ export default function LoginPage() {
           </div>
           <div className="flex items-center justify-center gap-1.5 mb-1.5">
             <span className="text-[10px] font-bold text-[#D4AF37] bg-[#FFFBEB] px-3 py-0.5 rounded-full uppercase tracking-wider border border-[#D4AF37]/40">
-              Système Éducatif RDC • Portail Officiel
+              Système éducatif RDC, portail officiel
             </span>
           </div>
           <h1 className="text-2xl font-black text-[#0F2C59] tracking-tight">{APP_NAME}</h1>
@@ -138,7 +138,7 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="votre.email@ecole.cd"
                 autoComplete="email"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] focus:outline-none focus:ring-2 focus:ring-[#0F2C59]/30 text-xs text-[#1E293B] font-medium transition-all placeholder:text-[#94A3B8]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] focus:outline-none focus:ring-2 focus:ring-[#0F2C59]/30 text-xs text-[#1E293B] font-medium transition-colors placeholder:text-[#94A3B8]"
               />
               <Mail className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
             </div>
@@ -156,7 +156,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 autoComplete="current-password"
-                className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#CBD5E1] focus:outline-none focus:ring-2 focus:ring-[#0F2C59]/30 text-xs text-[#1E293B] font-medium transition-all placeholder:text-[#94A3B8]"
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#CBD5E1] focus:outline-none focus:ring-2 focus:ring-[#0F2C59]/30 text-xs text-[#1E293B] font-medium transition-colors placeholder:text-[#94A3B8]"
               />
               <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
               <button
@@ -173,7 +173,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-4 bg-[#0F2C59] hover:bg-[#163a6e] text-white font-bold text-xs rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-3.5 px-4 bg-[#0F2C59] hover:bg-[#163a6e] text-white font-bold text-xs rounded-xl shadow-md hover:shadow-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-[#D4AF37]" />
             <span>{loading ? 'Authentification en cours...' : 'Se Connecter'}</span>
@@ -183,7 +183,7 @@ export default function LoginPage() {
         <div className="pt-4 border-t border-[#F1F5F9] text-center space-y-1">
           <div className="text-[11px] font-semibold text-[#0F2C59] flex items-center justify-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Académie du Salut (ADS) • Kinshasa, RDC</span>
+            <span>Académie du Salut (ADS), Kinshasa, RDC</span>
           </div>
           <p className="text-[10px] text-[#94A3B8]">
             E-RDC Mon Espace Classe (A_MEC) &copy; 2026

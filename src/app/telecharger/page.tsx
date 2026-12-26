@@ -51,14 +51,12 @@ export default function TelechargerPage() {
       <main className="max-w-4xl mx-auto w-full px-4 py-12 flex-1 flex flex-col justify-center">
         {/* Hero Title */}
         <div className="text-center space-y-4 mb-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-medium">
-            <span>✨ Application Élèves & Quiz Interactifs</span>
-          </div>
           <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white">
-            Télécharger l'Application <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-orange-300 to-amber-200">MEC-STEM</span>
+            Télécharger l&apos;application{' '}
+            <span className="text-amber-400">Académie du Salut</span>
           </h1>
           <p className="text-slate-400 max-w-xl mx-auto text-sm md:text-base leading-relaxed">
-            Installez l'application mobile officielle de l'Académie du Salut pour réviser les cours, passer les examens d'État et consulter votre bulletin scolaire.
+            Installez l&apos;application mobile officielle pour suivre les cours, préparer le TENAFEP et l&apos;EXETAT, et consulter le bulletin scolaire.
           </p>
         </div>
 
@@ -66,31 +64,29 @@ export default function TelechargerPage() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-stretch">
           {/* Carte Principale de Téléchargement */}
           <div className="md:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 md:p-8 flex flex-col justify-between shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
-            
             <div className="space-y-6">
               <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-700 to-indigo-900 border border-blue-400/30 flex items-center justify-center text-white shadow-lg">
+                <div className="w-14 h-14 rounded-2xl bg-[#0F2C59] border border-amber-400/30 flex items-center justify-center text-white shadow-lg">
                   <Smartphone className="w-7 h-7 text-amber-400" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-white">MEC-STEM Mobile (newmec)</h3>
-                  <p className="text-xs text-slate-400">Package APK Android Standalone • v1.0.0</p>
+                  <h2 className="text-lg font-bold text-white">Application élèves Android</h2>
+                  <p className="text-xs text-slate-400">Version 1.0.0 pour téléphones et tablettes Android</p>
                 </div>
               </div>
 
               <div className="space-y-3 bg-slate-950/60 border border-slate-800/80 rounded-xl p-4 text-xs text-slate-300">
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Mises à jour automatiques transparentes intégrées (OTA)</span>
+                  <span>Mises à jour automatiques intégrées, sans réinstallation</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Mode hors-ligne optimisé pour la RDC (zéro perte de données)</span>
+                  <span>Fonctionne même avec une connexion internet limitée</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Connexion par Pseudonyme et Code d'accès élève</span>
+                  <span>Connexion simple avec le pseudonyme et le code d&apos;accès remis par l&apos;école</span>
                 </div>
               </div>
             </div>
@@ -99,10 +95,10 @@ export default function TelechargerPage() {
               <a
                 href={downloadUrl}
                 download="academie-du-salut-stem.apk"
-                className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold py-4 px-6 rounded-xl transition-all transform active:scale-95 shadow-lg shadow-amber-500/20 text-center text-base"
+                className="w-full flex items-center justify-center gap-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-4 px-6 rounded-xl transition-colors active:scale-[0.99] shadow-lg shadow-amber-500/20 text-center text-base"
               >
                 <Download className="w-5 h-5 text-slate-950" />
-                <span>Télécharger l'APK Android (Direct)</span>
+                <span>Télécharger pour Android</span>
               </a>
 
               <div className="flex items-center justify-between text-xs text-slate-500 px-1">
@@ -125,9 +121,9 @@ export default function TelechargerPage() {
               <div className="inline-flex p-2 rounded-xl bg-slate-800/80 text-amber-400 mb-2">
                 <QrCode className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-white text-base">Scanner pour Installer</h3>
+              <h2 className="font-bold text-white text-base">Scanner pour installer</h2>
               <p className="text-xs text-slate-400">
-                Pointez l'appareil photo du téléphone de l'élève sur ce QR code pour lancer le téléchargement.
+                Pointez l&apos;appareil photo du téléphone de l&apos;élève sur ce QR code pour ouvrir le téléchargement.
               </p>
             </div>
 
@@ -196,7 +192,7 @@ export default function TelechargerPage() {
               rel="noopener noreferrer"
               className="text-amber-400 hover:text-amber-300 font-medium underline underline-offset-4"
             >
-              Accéder à la version Web en ligne &rarr;
+              Ouvrir la version web en ligne
             </a>
           </div>
         </div>
@@ -204,8 +200,8 @@ export default function TelechargerPage() {
 
       {/* Footer */}
       <footer className="border-t border-slate-900 bg-slate-950 px-6 py-6 text-center text-xs text-slate-500">
-        <p>© {new Date().getFullYear()} Académie du Salut • MEC-STEM RDC. Tous droits réservés.</p>
-        <p className="mt-1 text-[11px] text-slate-600">Distribution sécurisée sur infrastructure Cloudinary & EAS Update.</p>
+        <p>© {new Date().getFullYear()} Académie du Salut, RDC. Tous droits réservés.</p>
+        <p className="mt-1 text-[11px] text-slate-600">Distribution officielle de l&apos;établissement.</p>
       </footer>
     </div>
   );

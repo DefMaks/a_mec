@@ -66,7 +66,7 @@ export function Sidebar() {
           { label: 'Élèves & Effectifs', href: '/admin/students', icon: GraduationCap },
           { label: 'Classes & Établissements', href: '/admin/schools', icon: Building2 },
           { label: 'Cours & Programme (E-RDC)', href: '/teacher/courses', icon: BookOpen, badge: 'STEM' },
-          { label: 'Médiathèque & Schémas', href: '/teacher/media', icon: ImageIcon, badge: 'AVIF' },
+          { label: 'Médiathèque et schémas', href: '/teacher/media', icon: ImageIcon },
         ],
       },
       {
@@ -113,7 +113,7 @@ export function Sidebar() {
         items: [
           { label: 'Mes Cours & Chapitres', href: '/teacher/courses', icon: BookOpen },
           { label: 'Banque Quizzes (10 Qs)', href: '/teacher/quizzes', icon: ClipboardCheck },
-          { label: 'Médiathèque (AVIF)', href: '/teacher/media', icon: ImageIcon, badge: 'Nouveau' },
+          { label: 'Médiathèque', href: '/teacher/media', icon: ImageIcon, badge: 'Nouveau' },
           { label: 'Élèves & Effectifs', href: '/admin/students', icon: GraduationCap },
         ],
       },
@@ -165,7 +165,7 @@ export function Sidebar() {
   return (
     <aside
       className={`${isCollapsed ? 'w-[76px]' : 'w-[268px]'
-        } bg-white text-[#1E293B] flex flex-col h-screen sticky top-0 border-r border-[#E2E8F0] shadow-sm z-30 select-none transition-all duration-300 ease-in-out`}
+        } bg-white text-[#1E293B] flex flex-col h-screen sticky top-0 border-r border-[#E2E8F0] shadow-sm z-30 select-none transition-[width] duration-300 ease-in-out`}
     >
       {/* Brand Header with Collapse Toggle */}
       <div className="p-3.5 border-b border-[#E2E8F0] flex items-center justify-between bg-[#F8FAFC]">
@@ -189,7 +189,7 @@ export function Sidebar() {
               </h2>
               <div className="flex items-center gap-1 mt-0.5">
                 <span className="text-[10px] text-[#D4AF37] font-bold tracking-wide truncate">
-                  {APP_SHORT_NAME} • RDC
+                  {APP_SHORT_NAME}, RDC
                 </span>
               </div>
             </div>
@@ -281,7 +281,7 @@ export function Sidebar() {
 
           {!isCollapsed && (
             <div className="text-[10px] text-[#64748B] text-center pt-1">
-              <span>Portail Académie du Salut • RDC</span>
+              <span>Portail Académie du Salut</span>
             </div>
           )}
         </div>
@@ -289,7 +289,7 @@ export function Sidebar() {
 
       {isProduction() && !isCollapsed && (
         <div className="p-3 border-t border-[#E2E8F0] bg-[#F8FAFC] text-[10px] text-[#64748B] text-center">
-          <span>Portail Académie du Salut • RDC</span>
+          <span>Portail Académie du Salut</span>
         </div>
       )}
     </aside>

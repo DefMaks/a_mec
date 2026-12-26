@@ -1,42 +1,73 @@
 @import "tailwindcss";
 
+:root {
+  --ads-primary: #0F2C59;
+  --ads-gold: #D4AF37;
+  --ads-canvas: #F8FAFC;
+  --ads-card: #FFFFFF;
+  --ads-ink: #1E293B;
+  --ads-muted: #64748B;
+  --ads-border: #E2E8F0;
+}
+
 @layer base {
+  html,
   body {
-    background-color: #F8FAFC;
-    color: #1E293B;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--ads-canvas);
+    color: var(--ads-ink);
     font-family: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ads-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
 /* Custom Utilities for Académie du Salut (ADS) Theme */
 .bg-ads-primary {
-  background-color: #0F2C59;
+  background-color: var(--ads-primary);
 }
 .text-ads-primary {
-  color: #0F2C59;
+  color: var(--ads-primary);
 }
 .border-ads-primary {
-  border-color: #0F2C59;
+  border-color: var(--ads-primary);
 }
 
 .bg-ads-gold {
-  background-color: #D4AF37;
+  background-color: var(--ads-gold);
 }
 .text-ads-gold {
-  color: #D4AF37;
+  color: var(--ads-gold);
 }
 .border-ads-gold {
-  border-color: #D4AF37;
+  border-color: var(--ads-gold);
 }
 
 .bg-ads-canvas {
-  background-color: #F8FAFC;
+  background-color: var(--ads-canvas);
 }
 
 .bg-ads-card {
-  background-color: #FFFFFF;
+  background-color: var(--ads-card);
 }
 
 /* Tabular figures for financial and metric numbers */

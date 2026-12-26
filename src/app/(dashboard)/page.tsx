@@ -315,7 +315,7 @@ export default function DashboardOverviewPage() {
                               {ch.cours?.titre || 'Cours STEM'}
                             </div>
                             <div className="text-[11px] text-[#64748B]">
-                              {ch.cours?.matiere_nom || 'Discipline'} • {ch.cours?.classe || 'Classe ADS'}
+                              {ch.cours?.matiere_nom || 'Discipline'}, {ch.cours?.classe || 'Classe ADS'}
                             </div>
                           </td>
                           <td className="px-5 py-3.5">
@@ -391,7 +391,7 @@ export default function DashboardOverviewPage() {
                         {q.titre}
                       </h3>
                       <p className="text-[11px] text-[#64748B] mt-0.5 line-clamp-1">
-                        {q.matiere_nom || q.classe || 'Discipline STEM'} • {q.duree_minutes} min
+                        {q.matiere_nom || q.classe || 'Discipline'}, {q.duree_minutes} min
                       </p>
                     </div>
 
@@ -772,7 +772,7 @@ export default function DashboardOverviewPage() {
                       <td className="px-5 py-3.5">
                         <div className="font-mono font-bold text-[#0F2C59]">{p.order_id}</div>
                         <div className="text-[11px] text-[#64748B]">
-                          {new Date(p.created_at).toLocaleDateString('fr-FR')} • {p.mode_paiement}
+                          {new Date(p.created_at).toLocaleDateString('fr-FR')} ({p.mode_paiement})
                         </div>
                       </td>
                       <td className="px-5 py-3.5">
