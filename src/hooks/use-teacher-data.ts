@@ -308,41 +308,10 @@ export async function loadTeacherChapters(profileId: string | null) {
       }
     } catch {}
 
-    // Récupérer chapitres locaux
-    let localChapitres: any[] = [];
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = localStorage.getItem(LOCAL_CHAPTERS_KEY);
-        if (raw) localChapitres = JSON.parse(raw);
-      } catch {}
-    }
-
-    // Récupérer les chapitres définis dans les cours locaux
-    const simulatedChapters: any[] = [];
-    coursList.forEach((bc) => {
-      if (bc.chapitres && Array.isArray(bc.chapitres)) {
-        bc.chapitres.forEach((ch: any) => {
-          simulatedChapters.push({
-            id: ch.id,
-            cours_id: bc.id,
-            titre: ch.titre,
-            contenu: ch.contenu,
-            contenu_html: ch.contenu,
-            ordre: ch.ordre || ch.position || 1,
-            position: ch.position || ch.ordre || 1,
-            duree_minutes: ch.duree_minutes || 30,
-            audio_url: ch.audio_url || null,
-            pdf_url: ch.pdf_url || null,
-          });
-        });
-      }
-    });
-
+    // Fusionner chapitres (Supabase prioritaire + complément serveur)
     const chMap = new Map<string, any>();
-    dbChapitres.forEach((ch) => chMap.set(ch.id, ch));
     syncChapitres.forEach((ch) => chMap.set(ch.id, ch));
-    simulatedChapters.forEach((ch) => chMap.set(ch.id, ch));
-    localChapitres.forEach((ch) => chMap.set(ch.id, ch));
+    dbChapitres.forEach((ch) => chMap.set(ch.id, ch));
 
     const rawChapitres = Array.from(chMap.values()).sort((a: any, b: any) => {
       const posA = a.position ?? a.ordre ?? 1;
@@ -599,28 +568,17 @@ export function useCreateChapter() {
       if (payload.audio_url) chapterPayload.audio_url = payload.audio_url;
       if (payload.pdf_url) chapterPayload.pdf_url = payload.pdf_url;
 
-      let savedChapter: any = null;
-      try {
-        const { data, error } = await supabase
-          .from('chapitres')
-          .insert([chapterPayload])
-          .select()
-          .single();
+      const { data: savedChapter, error } = await supabase
+        .from('chapitres')
+        .insert([chapterPayload])
+        .select()
+        .single();
 
-        if (!error && data) {
-          savedChapter = data;
-        }
-      } catch {}
-
-      if (!savedChapter) {
-        savedChapter = {
-          id: `ch-custom-${Date.now()}`,
-          ...chapterPayload,
-          created_at: new Date().toISOString(),
-        };
+      if (error || !savedChapter) {
+        throw new Error(`Impossible de créer le chapitre sur Supabase : ${error?.message || 'Erreur inconnue'}`);
       }
 
-      // Sauvegarder sur le serveur de synchronisation partagé
+      // Complément serveur /api/sync
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -631,14 +589,6 @@ export function useCreateChapter() {
           }),
         });
       } catch {}
-
-      if (typeof window !== 'undefined') {
-        try {
-          const raw = localStorage.getItem(LOCAL_CHAPTERS_KEY);
-          const list = raw ? JSON.parse(raw) : [];
-          localStorage.setItem(LOCAL_CHAPTERS_KEY, JSON.stringify([...list, savedChapter]));
-        } catch {}
-      }
 
       return savedChapter;
     },

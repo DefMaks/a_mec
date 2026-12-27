@@ -27,23 +27,11 @@ const BASE_MATIERES: MatiereItem[] = [
 ];
 
 export function getStoredMatieres(): MatiereItem[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_MATIERES_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {}
-  }
   return [];
 }
 
-export function saveStoredMatieres(list: MatiereItem[]) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_MATIERES_KEY, JSON.stringify(list));
-    } catch {}
-  }
+export function saveStoredMatieres(_list: MatiereItem[]) {
+  // Persistance 100% live sur Supabase (plus de localStorage)
 }
 
 export function useMatieres() {
@@ -52,34 +40,27 @@ export function useMatieres() {
   return useQuery({
     queryKey: ['matieres'],
     queryFn: async (): Promise<MatiereItem[]> => {
-      const localCustom = getStoredMatieres();
       let remoteData: any[] = [];
 
-      try {
-        // Table officielle Supabase: 'matiere'
-        const { data: mData, error: mError } = await supabase
-          .from('matiere')
-          .select('*')
-          .order('nom', { ascending: true });
+      const { data: mData, error: mError } = await supabase
+        .from('matiere')
+        .select('*')
+        .order('nom', { ascending: true });
 
-        if (!mError && mData && mData.length > 0) {
-          remoteData = mData;
-        }
-      } catch (err: any) {
-        // Fallback silencieux en local
+      if (mError) {
+        console.error('Erreur chargement matieres Supabase:', mError.message);
+      } else if (mData) {
+        remoteData = mData;
       }
 
       // Nombre de cours liés
       let coursList: any[] = [];
-      try {
-        const { data: cData } = await supabase.from('cours').select('id, matiere_id, matiere');
-        if (cData) coursList = cData;
-      } catch {}
+      const { data: cData } = await supabase.from('cours').select('id, matiere_id');
+      if (cData) coursList = cData;
 
-      // Fusionner la base + remote + local
+      // Fusionner Supabase (source de vérité) + base par défaut si table vide
       const mergedList: MatiereItem[] = [];
 
-      // 1. Matières distantes Supabase (table public.matiere)
       remoteData.forEach((m: any) => {
         mergedList.push({
           id: m.id,
@@ -88,35 +69,24 @@ export function useMatieres() {
           description: m.description || '',
           created_at: m.created_at || new Date().toISOString(),
           cours_count: coursList.filter(
-            (c) => c.matiere_id === m.id || c.matiere === m.nom
+            (c) => c.matiere_id === m.id
           ).length,
         });
       });
 
-      // 2. Matières par défaut du programme national
-      BASE_MATIERES.forEach((bm) => {
-        if (!mergedList.some((m) => m.id === bm.id || m.nom.toLowerCase() === bm.nom.toLowerCase())) {
+      if (mergedList.length === 0) {
+        BASE_MATIERES.forEach((bm) => {
           mergedList.push({
             ...bm,
             created_at: new Date().toISOString(),
-            cours_count: coursList.filter((c) => c.matiere_id === bm.id || c.matiere === bm.nom).length,
+            cours_count: coursList.filter((c) => c.matiere_id === bm.id).length,
           });
-        }
-      });
-
-      // 3. Matières créées localement par l'utilisateur
-      localCustom.forEach((lm) => {
-        if (!mergedList.some((m) => m.id === lm.id || m.nom.toLowerCase() === lm.nom.toLowerCase())) {
-          mergedList.push({
-            ...lm,
-            cours_count: coursList.filter((c) => c.matiere_id === lm.id || c.matiere === lm.nom).length,
-          });
-        }
-      });
+        });
+      }
 
       return mergedList;
     },
-    staleTime: 1000 * 60 * 5,
+    staleTime: 1000 * 30,
   });
 }
 
@@ -127,37 +97,32 @@ export function useCreateMatiere() {
   return useMutation({
     mutationFn: async (payload: { nom: string; code?: string; description?: string }) => {
       const codeGen = payload.code?.trim() || payload.nom.slice(0, 4).toUpperCase();
-      const newMatiere: MatiereItem = {
-        id: `mat-${Date.now()}-${Math.random().toString(36).slice(-4)}`,
+
+      // Insertion directe dans la table Supabase 'matiere' (UUID généré par Postgres)
+      const insertData = {
         nom: payload.nom.trim(),
         code: codeGen,
         description: payload.description || '',
-        created_at: new Date().toISOString(),
-        cours_count: 0,
       };
 
-      // 1. Sauvegarde locale immédiate pour réactivité UX instantanée
-      const stored = getStoredMatieres();
-      saveStoredMatieres([...stored, newMatiere]);
+      const { data, error } = await supabase
+        .from('matiere')
+        .insert([insertData])
+        .select()
+        .single();
 
-      // 2. Insertion directe dans la table Supabase 'matiere'
-      const insertData = {
-        id: newMatiere.id,
-        nom: newMatiere.nom,
-        code: newMatiere.code,
-        description: newMatiere.description,
-      };
-
-      try {
-        const { error } = await supabase.from('matiere').insert([insertData]);
-        if (error) {
-          console.warn('Avertissement insertion matiere:', error.message);
-        }
-      } catch (dbErr) {
-        // Sauvegardé en local avec succès
+      if (error) {
+        throw new Error(`Impossible de créer la matière sur Supabase : ${error.message}`);
       }
 
-      return newMatiere;
+      return {
+        id: data.id,
+        nom: data.nom,
+        code: data.code,
+        description: data.description || '',
+        created_at: data.created_at || new Date().toISOString(),
+        cours_count: 0,
+      } as MatiereItem;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['matieres'] });
@@ -172,15 +137,10 @@ export function useDeleteMatiere() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      // 1. Suppression locale
-      const stored = getStoredMatieres();
-      saveStoredMatieres(stored.filter((m) => m.id !== id));
-
-      // 2. Suppression distante dans la table 'matiere'
-      try {
-        await supabase.from('matiere').delete().eq('id', id);
-      } catch {}
-
+      const { error } = await supabase.from('matiere').delete().eq('id', id);
+      if (error) {
+        throw new Error(`Impossible de supprimer la matière sur Supabase : ${error.message}`);
+      }
       return id;
     },
     onSuccess: () => {

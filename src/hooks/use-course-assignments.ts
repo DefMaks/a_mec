@@ -103,29 +103,15 @@ export const LEARNING_DOMAINS: LearningDomain[] = [
 const LOCAL_STORAGE_KEY = LOCAL_COURS_CLASSES_KEY;
 
 export function getInitialAssignments(): CoursClasse[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {}
-  }
-
-  // Catalogue remis à zéro : aucune assignation initiale par défaut
   return [];
 }
 
-export function saveAssignmentsLocally(assignments: CoursClasse[]) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(assignments));
-    } catch {}
-  }
+export function saveAssignmentsLocally(_assignments: CoursClasse[]) {
+  // Persistance 100% live sur Supabase
 }
 
 /**
- * Hook pour récupérer et synchroniser les assignations Cours <-> Classes
+ * Hook pour récupérer et synchroniser les assignations Cours <-> Classes depuis Supabase
  */
 export function useCourseAssignments(classeId?: string) {
   const supabase = createClient();
@@ -133,45 +119,25 @@ export function useCourseAssignments(classeId?: string) {
   return useQuery({
     queryKey: ['cours_classes', classeId],
     queryFn: async (): Promise<CoursClasse[]> => {
-      let assignments: CoursClasse[] = getInitialAssignments();
-
-      try {
-        let query = supabase.from('cours_classes').select('*');
-        if (classeId) {
-          query = query.eq('classe_id', classeId);
-        }
-
-        const { data, error } = await query;
-        if (!error && data && data.length > 0) {
-          const remoteMap = new Map<string, CoursClasse>();
-          (data as CoursClasse[]).forEach((d) => remoteMap.set(`${d.cours_id}-${d.classe_id}`, d));
-
-          assignments.forEach((local) => {
-            const key = `${local.cours_id}-${local.classe_id}`;
-            if (!remoteMap.has(key)) {
-              remoteMap.set(key, local);
-            }
-          });
-
-          assignments = Array.from(remoteMap.values());
-          saveAssignmentsLocally(assignments);
-        }
-      } catch (e) {
-        // Fallback localement
-      }
-
+      let query = supabase.from('cours_classes').select('*');
       if (classeId) {
-        return assignments.filter((a) => a.classe_id === classeId);
+        query = query.eq('classe_id', classeId);
       }
 
-      return assignments;
+      const { data, error } = await query;
+      if (error) {
+        console.error('Erreur chargement cours_classes Supabase:', error.message);
+        return [];
+      }
+
+      return (data || []) as CoursClasse[];
     },
-    staleTime: 1000 * 60,
+    staleTime: 1000 * 30,
   });
 }
 
 /**
- * Hook pour assigner un cours unique à une classe avec option enseignant
+ * Hook pour assigner un cours unique à une classe avec option enseignant (Supabase live)
  */
 export function useAssignCourseToClass() {
   const queryClient = useQueryClient();
@@ -189,54 +155,20 @@ export function useAssignCourseToClass() {
       enseignant_id?: string | null;
       annee_scolaire?: string;
     }) => {
-      const current = getInitialAssignments();
-      const existingIndex = current.findIndex((a) => a.cours_id === cours_id && a.classe_id === classe_id);
-
-      let updated = [...current];
-      if (existingIndex >= 0) {
-        updated[existingIndex] = {
-          ...updated[existingIndex],
-          enseignant_id: enseignant_id || undefined,
-          est_actif: true,
-        };
-      } else {
-        const newAssignment: CoursClasse = {
-          id: `assign-${cours_id}-${classe_id}-${Date.now()}`,
+      const { error } = await supabase.from('cours_classes').upsert(
+        {
           cours_id,
           classe_id,
-          enseignant_id: enseignant_id || undefined,
+          enseignant_id: enseignant_id || null,
           est_actif: true,
           annee_scolaire,
-          created_at: new Date().toISOString(),
-        };
-        updated.push(newAssignment);
+        },
+        { onConflict: 'cours_id,classe_id' }
+      );
+
+      if (error) {
+        throw new Error(`Impossible d'assigner le cours à la classe sur Supabase : ${error.message}`);
       }
-
-      saveAssignmentsLocally(updated);
-
-      // S'assurer que la classe est rattachée à l'enseignant
-      if (enseignant_id) {
-        const teacherMap = getStoredTeacherClassesMap();
-        const currentEntry = teacherMap[enseignant_id] || { classIds: [], titulaireClassIds: [] };
-        if (!currentEntry.classIds.includes(classe_id)) {
-          currentEntry.classIds.push(classe_id);
-          teacherMap[enseignant_id] = currentEntry;
-          saveStoredTeacherClassesMap(teacherMap);
-        }
-      }
-
-      try {
-        await supabase.from('cours_classes').upsert(
-          {
-            cours_id,
-            classe_id,
-            enseignant_id: enseignant_id || null,
-            est_actif: true,
-            annee_scolaire,
-          },
-          { onConflict: 'cours_id,classe_id' }
-        );
-      } catch {}
 
       return true;
     },
@@ -245,14 +177,14 @@ export function useAssignCourseToClass() {
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['teachers'] });
       queryClient.invalidateQueries({ queryKey: ['classes_list'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-chapters'] });
+      queryClient.invalidateQueries({ queryKey: ['teacher_chapters'] });
       queryClient.invalidateQueries({ queryKey: ['student-courses'] });
     },
   });
 }
 
 /**
- * Hook pour dissocier un cours d'une classe
+ * Hook pour dissocier un cours d'une classe (Supabase live)
  */
 export function useUnassignCourseFromClass() {
   const queryClient = useQueryClient();
@@ -260,18 +192,14 @@ export function useUnassignCourseFromClass() {
 
   return useMutation({
     mutationFn: async ({ cours_id, classe_id }: { cours_id: string; classe_id: string }) => {
-      const current = getInitialAssignments();
-      const filtered = current.filter(
-        (a) => !(a.cours_id === cours_id && a.classe_id === classe_id)
-      );
-      saveAssignmentsLocally(filtered);
+      const { error } = await supabase
+        .from('cours_classes')
+        .delete()
+        .match({ cours_id, classe_id });
 
-      try {
-        await supabase
-          .from('cours_classes')
-          .delete()
-          .match({ cours_id, classe_id });
-      } catch {}
+      if (error) {
+        throw new Error(`Impossible de dissocier le cours sur Supabase : ${error.message}`);
+      }
 
       return true;
     },
@@ -284,7 +212,7 @@ export function useUnassignCourseFromClass() {
 }
 
 /**
- * Hook pour assigner en lot une liste de cours à une classe
+ * Hook pour assigner en lot une liste de cours à une classe (Supabase live)
  */
 export function useBulkAssignCourses() {
   const queryClient = useQueryClient();
@@ -302,56 +230,23 @@ export function useBulkAssignCourses() {
       enseignant_id?: string | null;
       annee_scolaire?: string;
     }) => {
-      const current = getInitialAssignments();
-      const updatedList = [...current];
+      const newRows = cours_ids.map((cId) => ({
+        cours_id: cId,
+        classe_id,
+        enseignant_id: enseignant_id || null,
+        est_actif: true,
+        annee_scolaire,
+      }));
 
-      const newRows: any[] = [];
+      if (newRows.length > 0) {
+        const { error } = await supabase
+          .from('cours_classes')
+          .upsert(newRows, { onConflict: 'cours_id,classe_id' });
 
-      cours_ids.forEach((cId) => {
-        const existingIdx = updatedList.findIndex((a) => a.cours_id === cId && a.classe_id === classe_id);
-        if (existingIdx >= 0) {
-          updatedList[existingIdx] = {
-            ...updatedList[existingIdx],
-            enseignant_id: enseignant_id || undefined,
-            est_actif: true,
-          };
-        } else {
-          updatedList.push({
-            id: `assign-${cId}-${classe_id}-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
-            cours_id: cId,
-            classe_id,
-            enseignant_id: enseignant_id || undefined,
-            est_actif: true,
-            annee_scolaire,
-            created_at: new Date().toISOString(),
-          });
-        }
-
-        newRows.push({
-          cours_id: cId,
-          classe_id,
-          enseignant_id: enseignant_id || null,
-          est_actif: true,
-          annee_scolaire,
-        });
-      });
-
-      saveAssignmentsLocally(updatedList);
-
-      // S'assurer que la classe est rattachée à l'enseignant
-      if (enseignant_id) {
-        const teacherMap = getStoredTeacherClassesMap();
-        const currentEntry = teacherMap[enseignant_id] || { classIds: [], titulaireClassIds: [] };
-        if (!currentEntry.classIds.includes(classe_id)) {
-          currentEntry.classIds.push(classe_id);
-          teacherMap[enseignant_id] = currentEntry;
-          saveStoredTeacherClassesMap(teacherMap);
+        if (error) {
+          throw new Error(`Impossible d'assigner les cours en lot sur Supabase : ${error.message}`);
         }
       }
-
-      try {
-        await supabase.from('cours_classes').upsert(newRows, { onConflict: 'cours_id,classe_id' });
-      } catch {}
 
       return true;
     },
@@ -360,14 +255,14 @@ export function useBulkAssignCourses() {
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['teachers'] });
       queryClient.invalidateQueries({ queryKey: ['classes_list'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-chapters'] });
+      queryClient.invalidateQueries({ queryKey: ['teacher_chapters'] });
       queryClient.invalidateQueries({ queryKey: ['student-courses'] });
     },
   });
 }
 
 /**
- * Hook pour désassigner un lot de cours d'une classe
+ * Hook pour désassigner un lot de cours d'une classe (Supabase live)
  */
 export function useBulkUnassignCourses() {
   const queryClient = useQueryClient();
@@ -381,19 +276,17 @@ export function useBulkUnassignCourses() {
       cours_ids: string[];
       classe_id: string;
     }) => {
-      const current = getInitialAssignments();
-      const filtered = current.filter(
-        (a) => !(cours_ids.includes(a.cours_id) && a.classe_id === classe_id)
-      );
-      saveAssignmentsLocally(filtered);
-
-      try {
-        await supabase
+      if (cours_ids.length > 0) {
+        const { error } = await supabase
           .from('cours_classes')
           .delete()
           .eq('classe_id', classe_id)
           .in('cours_id', cours_ids);
-      } catch {}
+
+        if (error) {
+          throw new Error(`Impossible de désassigner les cours sur Supabase : ${error.message}`);
+        }
+      }
 
       return true;
     },
@@ -406,8 +299,7 @@ export function useBulkUnassignCourses() {
 }
 
 /**
- * Hook pour assigner un professeur spécifiquement à des cours dans une promotion
- * (assigner un professeur à des cours par rapport aux promotions auxquelles il est assigné)
+ * Hook pour assigner un professeur spécifiquement à des cours dans une promotion (Supabase live)
  */
 export function useAssignTeacherToPromotionCourses() {
   const queryClient = useQueryClient();
@@ -425,54 +317,7 @@ export function useAssignTeacherToPromotionCourses() {
       assignedCourseIds: string[];
       unassignedCourseIds?: string[];
     }) => {
-      const current = getInitialAssignments();
-      let updated = [...current];
-
-      // 1. Assigner les cours sélectionnés à cet enseignant
-      assignedCourseIds.forEach((cId) => {
-        const idx = updated.findIndex((a) => a.cours_id === cId && a.classe_id === classId);
-        if (idx >= 0) {
-          updated[idx] = {
-            ...updated[idx],
-            enseignant_id: teacherId,
-            est_actif: true,
-          };
-        } else {
-          updated.push({
-            id: `assign-${cId}-${classId}-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
-            cours_id: cId,
-            classe_id: classId,
-            enseignant_id: teacherId,
-            est_actif: true,
-            annee_scolaire: '2025-2026',
-            created_at: new Date().toISOString(),
-          });
-        }
-      });
-
-      // 2. Retirer l'enseignant des cours désélectionnés
-      unassignedCourseIds.forEach((cId) => {
-        const idx = updated.findIndex((a) => a.cours_id === cId && a.classe_id === classId);
-        if (idx >= 0 && updated[idx].enseignant_id === teacherId) {
-          updated[idx] = {
-            ...updated[idx],
-            enseignant_id: undefined,
-          };
-        }
-      });
-
-      saveAssignmentsLocally(updated);
-
-      // 3. S'assurer que le professeur a cette promotion dans ses classes assignées
-      const teacherMap = getStoredTeacherClassesMap();
-      const currentEntry = teacherMap[teacherId] || { classIds: [], titulaireClassIds: [] };
-      if (!currentEntry.classIds.includes(classId)) {
-        currentEntry.classIds.push(classId);
-        teacherMap[teacherId] = currentEntry;
-        saveStoredTeacherClassesMap(teacherMap);
-      }
-
-      try {
+      if (assignedCourseIds.length > 0) {
         const upsertRows = assignedCourseIds.map((cId) => ({
           cours_id: cId,
           classe_id: classId,
@@ -481,10 +326,27 @@ export function useAssignTeacherToPromotionCourses() {
           annee_scolaire: '2025-2026',
         }));
 
-        if (upsertRows.length > 0) {
-          await supabase.from('cours_classes').upsert(upsertRows, { onConflict: 'cours_id,classe_id' });
+        const { error } = await supabase
+          .from('cours_classes')
+          .upsert(upsertRows, { onConflict: 'cours_id,classe_id' });
+
+        if (error) {
+          throw new Error(`Impossible d'assigner le professeur aux cours sur Supabase : ${error.message}`);
         }
-      } catch {}
+      }
+
+      if (unassignedCourseIds.length > 0) {
+        const { error } = await supabase
+          .from('cours_classes')
+          .update({ enseignant_id: null })
+          .eq('classe_id', classId)
+          .eq('enseignant_id', teacherId)
+          .in('cours_id', unassignedCourseIds);
+
+        if (error) {
+          throw new Error(`Impossible de retirer le professeur des cours sur Supabase : ${error.message}`);
+        }
+      }
 
       return true;
     },
@@ -495,13 +357,13 @@ export function useAssignTeacherToPromotionCourses() {
       queryClient.invalidateQueries({ queryKey: ['classes_list'] });
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       queryClient.invalidateQueries({ queryKey: ['all_classes'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-chapters'] });
+      queryClient.invalidateQueries({ queryKey: ['teacher_chapters'] });
     },
   });
 }
 
 /**
- * Hook pour changer ou définir le titulaire d'une promotion
+ * Hook pour changer ou définir le titulaire d'une promotion (Supabase live)
  */
 export function useUpdateClassTitulaire() {
   const queryClient = useQueryClient();
@@ -509,55 +371,14 @@ export function useUpdateClassTitulaire() {
 
   return useMutation({
     mutationFn: async ({ classId, titulaireId }: { classId: string; titulaireId?: string | null }) => {
-      // 1. Sauvegarder dans la cartographie des titulaires
-      const titulaireMap = getStoredClassTitulaireMap();
-      if (titulaireId) {
-        titulaireMap[classId] = titulaireId;
-      } else {
-        delete titulaireMap[classId];
+      const { error } = await supabase
+        .from('classes')
+        .update({ titulaire_id: titulaireId || null })
+        .eq('id', classId);
+
+      if (error) {
+        throw new Error(`Impossible de mettre à jour le titulaire sur Supabase : ${error.message}`);
       }
-      saveStoredClassTitulaireMap(titulaireMap);
-
-      // 2. Mettre à jour les classes custom locales
-      if (typeof window !== 'undefined') {
-        try {
-          const stored = localStorage.getItem(LOCAL_CLASSES_KEY);
-          if (stored) {
-            const list = JSON.parse(stored);
-            const idx = list.findIndex((c: any) => c.id === classId);
-            if (idx >= 0) {
-              list[idx].titulaire_id = titulaireId || null;
-              localStorage.setItem(LOCAL_CLASSES_KEY, JSON.stringify(list));
-            }
-          }
-        } catch {}
-      }
-
-      // 3. Synchroniser la cartographie des enseignants
-      const teacherMap = getStoredTeacherClassesMap();
-      Object.keys(teacherMap).forEach((tId) => {
-        if (tId === titulaireId) {
-          if (!teacherMap[tId].classIds.includes(classId)) {
-            teacherMap[tId].classIds.push(classId);
-          }
-          if (!teacherMap[tId].titulaireClassIds.includes(classId)) {
-            teacherMap[tId].titulaireClassIds.push(classId);
-          }
-        } else {
-          teacherMap[tId].titulaireClassIds = (teacherMap[tId].titulaireClassIds || []).filter(
-            (id) => id !== classId
-          );
-        }
-      });
-      saveStoredTeacherClassesMap(teacherMap);
-
-      // 4. Tenter la mise à jour Supabase
-      try {
-        await supabase
-          .from('classes')
-          .update({ titulaire_id: titulaireId || null })
-          .eq('id', classId);
-      } catch {}
 
       return { classId, titulaireId };
     },
@@ -572,7 +393,7 @@ export function useUpdateClassTitulaire() {
 }
 
 /**
- * Hook pour gérer les classes (lecture et création de classes par l'Admin)
+ * Hook pour gérer les classes (lecture depuis Supabase)
  */
 export function useAllClasses() {
   const supabase = createClient();
@@ -580,30 +401,21 @@ export function useAllClasses() {
   return useQuery({
     queryKey: ['classes_list'],
     queryFn: async (): Promise<Classe[]> => {
-      let customClasses: Classe[] = [];
-      if (typeof window !== 'undefined') {
-        try {
-          const s = localStorage.getItem(LOCAL_CLASSES_KEY);
-          if (s) customClasses = JSON.parse(s);
-        } catch {}
+      let remoteClasses: Classe[] = [];
+      const { data, error } = await supabase
+        .from('classes')
+        .select('*, niveaux(*), profiles(*)');
+
+      if (error) {
+        console.error('Erreur chargement classes Supabase:', error.message);
+      } else if (data && data.length > 0) {
+        remoteClasses = data.map((c: any) => ({
+          ...c,
+          nom: c.name || c.nom || 'Classe',
+          titulaire_id: c.titulaire_id || null,
+        })) as Classe[];
       }
 
-      let remoteClasses: Classe[] = [];
-      try {
-        const { data, error } = await supabase
-          .from('classes')
-          .select('*, niveaux(*), profiles(*)');
-
-        if (!error && data && data.length > 0) {
-          remoteClasses = data.map((c: any) => ({
-            ...c,
-            nom: c.name || c.nom || 'Classe',
-            titulaire_id: c.titulaire_id || null,
-          })) as Classe[];
-        }
-      } catch {}
-
-      // Fusionner : Base standard ADS + Données distantes + Créations locales
       const mergedMap = new Map<string, Classe>();
 
       STANDARD_PROMOTIONS.forEach((sc) => {
@@ -619,20 +431,9 @@ export function useAllClasses() {
         } as Classe);
       });
 
-      customClasses.forEach((cc) => {
-        const existing = mergedMap.get(cc.id);
-        mergedMap.set(cc.id, {
-          ...(existing || {}),
-          ...cc,
-          nom: cc.nom || existing?.nom || 'Classe',
-        } as Classe);
-      });
-
-      // Appliquer les titulariats à jour
-      const titulaireMap = getStoredClassTitulaireMap();
-      const finalClasses = Array.from(mergedMap.values()).map((c) => {
-        const titulaireId = titulaireMap[c.id] !== undefined ? titulaireMap[c.id] : c.titulaire_id;
-        const teacherName = getTeacherName(titulaireId);
+      return Array.from(mergedMap.values()).map((c) => {
+        const titulaireId = c.titulaire_id;
+        const teacherName = c.profiles?.nom_complet || getTeacherName(titulaireId);
         return {
           ...c,
           titulaire_id: titulaireId,
@@ -647,15 +448,13 @@ export function useAllClasses() {
             : undefined,
         } as Classe;
       });
-
-      return finalClasses;
     },
     staleTime: 1000 * 30,
   });
 }
 
 /**
- * Hook pour créer une nouvelle classe par l'Admin
+ * Hook pour créer une nouvelle classe par l'Admin (Supabase live)
  */
 export function useCreateAdminClass() {
   const queryClient = useQueryClient();
@@ -673,35 +472,29 @@ export function useCreateAdminClass() {
       titulaire_id?: string;
       ecole_id?: string;
     }) => {
-      const newClass: Classe = {
-        id: `class-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        nom,
+      const insertRow: any = {
+        name: nom,
         niveau_id,
-        titulaire_id,
         ecole_id,
-        created_at: new Date().toISOString(),
       };
-
-      if (typeof window !== 'undefined') {
-        try {
-          const stored = localStorage.getItem(LOCAL_CLASSES_KEY);
-          const list: Classe[] = stored ? JSON.parse(stored) : [];
-          list.push(newClass);
-          localStorage.setItem(LOCAL_CLASSES_KEY, JSON.stringify(list));
-        } catch {}
+      if (titulaire_id) {
+        insertRow.titulaire_id = titulaire_id;
       }
 
-      try {
-        await supabase.from('classes').insert({
-          id: newClass.id,
-          name: nom,
-          niveau_id,
-          titulaire_id,
-          ecole_id,
-        });
-      } catch {}
+      const { data, error } = await supabase
+        .from('classes')
+        .insert([insertRow])
+        .select()
+        .single();
 
-      return newClass;
+      if (error || !data) {
+        throw new Error(`Impossible de créer la classe sur Supabase : ${error?.message || 'Erreur inconnue'}`);
+      }
+
+      return {
+        ...data,
+        nom: data.name || data.nom || nom,
+      } as Classe;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['classes_list'] });

@@ -7,21 +7,11 @@ import { calculateAccessCountdown, renewAccessCode } from '@/lib/access-code-uti
 const LOCAL_STUDENTS_KEY = 'e_rdc_custom_students';
 
 export function getStoredStudents(): any[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const s = localStorage.getItem(LOCAL_STUDENTS_KEY);
-      if (s) return JSON.parse(s);
-    } catch {}
-  }
   return [];
 }
 
-export function saveStoredStudents(list: any[]) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_STUDENTS_KEY, JSON.stringify(list));
-    } catch {}
-  }
+export function saveStoredStudents(_list: any[]) {
+  // Persistance 100% live sur Supabase
 }
 
 export function useStudents(classId?: string, isSuperAdmin: boolean = false, parentId?: string) {
@@ -31,29 +21,27 @@ export function useStudents(classId?: string, isSuperAdmin: boolean = false, par
     queryKey: ['students', classId, isSuperAdmin, parentId, DEFAULT_SCHOOL_ID],
     queryFn: async () => {
       let rawData: any[] = [];
-      try {
-        let query = supabase
-          .from('eleves')
-          .select('*')
-          .order('created_at', { ascending: false });
+      let query = supabase
+        .from('eleves')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-        if (classId) {
-          query = query.eq('classe_id', classId);
-        }
-
-        if (parentId) {
-          query = query.eq('parent_id', parentId);
-        }
-
-        const { data, error } = await query;
-        if (!error && data) {
-          rawData = data;
-        }
-      } catch (err: any) {
-        console.error('Erreur chargement students Supabase:', err?.message);
+      if (classId) {
+        query = query.eq('classe_id', classId);
       }
 
-      // 1. Récupérer les étudiants synchronisés sur le serveur partagé multi-appareils (/api/sync)
+      if (parentId) {
+        query = query.eq('parent_id', parentId);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        console.error('Erreur chargement students Supabase:', error.message);
+      } else if (data) {
+        rawData = data;
+      }
+
+      // Complément serveur partagé multi-appareils (/api/sync) si présent
       let serverSyncStudents: any[] = [];
       try {
         const syncRes = await fetch('/api/sync?type=students', { cache: 'no-store' });
@@ -67,74 +55,37 @@ export function useStudents(classId?: string, isSuperAdmin: boolean = false, par
         console.warn('Erreur lecture /api/sync students:', syncErr?.message);
       }
 
-      // 2. Récupérer les étudiants en cache local de secours
-      const localStudents = getStoredStudents();
-
-      // 3. Fusionner : Supabase (prioritaire) + Sync Serveur + Local Fallback
+      // Fusionner : Supabase (prioritaire) + Sync Serveur
       const mergedList: any[] = [...rawData];
 
       serverSyncStudents.forEach((ss) => {
         const existingIdx = mergedList.findIndex((m) => m.id === ss.id || (ss.code_acces && m.code_acces === ss.code_acces));
         if (existingIdx >= 0) {
-          mergedList[existingIdx] = { ...mergedList[existingIdx], ...ss };
+          mergedList[existingIdx] = { ...ss, ...mergedList[existingIdx] };
         } else {
           mergedList.push(ss);
         }
       });
 
-      localStudents.forEach((ls) => {
-        if (!mergedList.some((m) => m.id === ls.id || (ls.code_acces && m.code_acces === ls.code_acces))) {
-          mergedList.push(ls);
-        }
-      });
-
-      // Récupérer les classes pour afficher le libellé de classe
-      let classesMap: Record<string, string> = {
+      // Récupérer les classes depuis Supabase pour afficher le libellé de classe
+      const classesMap: Record<string, string> = {
         '730145b3-b30f-4aff-b0ab-c7550849d5fe': '1ère Primaire',
         'classe-4eme-math': '4ème Humanités Math-Physique',
         'classe-6eme-prim': '6ème Primaire (TENAFEP)',
       };
 
-      try {
-        const { data: clsData } = await supabase.from('classes').select('id, name, vacation');
-        if (clsData) {
-          clsData.forEach((c: any) => {
-            classesMap[c.id] = c.name || `Classe #${c.id.slice(0, 5)}`;
-          });
-        }
-      } catch {}
-
-      // Classes custom locales
-      if (typeof window !== 'undefined') {
-        try {
-          const s = localStorage.getItem('e_rdc_custom_classes');
-          if (s) {
-            const list = JSON.parse(s);
-            list.forEach((c: any) => {
-              if (!classesMap[c.id]) {
-                classesMap[c.id] = c.nom || c.name || 'Classe';
-              }
-            });
-          }
-        } catch {}
+      const { data: clsData } = await supabase.from('classes').select('id, name, nom, vacation');
+      if (clsData) {
+        clsData.forEach((c: any) => {
+          classesMap[c.id] = c.name || c.nom || `Classe #${c.id.slice(0, 5)}`;
+        });
       }
 
       let finalResults = mergedList.map((s: any) => {
-        // Vérifier si un renouvellement local récent existe pour cet élève
-        let localRenewal: any = null;
-        if (typeof window !== 'undefined') {
-          const stored = localStorage.getItem(`ads_student_code_${s.id}`);
-          if (stored) {
-            try {
-              localRenewal = JSON.parse(stored);
-            } catch {}
-          }
-        }
-
-        const codeAcces = localRenewal?.code_acces || s.code_acces || `ADS-${s.id?.slice(0, 4)?.toUpperCase() || '7842'}`;
-        const lastUpdated = localRenewal?.derniere_mise_a_jour_code || s.derniere_mise_a_jour_code || s.created_at || new Date().toISOString();
-        const expiresAt = localRenewal?.date_expiration_code || s.date_expiration_code || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
-        const forfaitActif = localRenewal?.forfait_actif || s.forfait_actif || 'mensuel';
+        const codeAcces = s.code_acces || `ADS-${s.id?.slice(0, 4)?.toUpperCase() || '7842'}`;
+        const lastUpdated = s.derniere_mise_a_jour_code || s.created_at || new Date().toISOString();
+        const expiresAt = s.date_expiration_code || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+        const forfaitActif = s.forfait_actif || 'mensuel';
 
         return {
           ...s,
@@ -185,24 +136,20 @@ export function useUpdateStudentAccessCode() {
     }) => {
       const renewal = renewAccessCode(durationDays);
 
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`ads_student_code_${studentId}`, JSON.stringify({
-          ...renewal,
+      const { error } = await supabase
+        .from('eleves')
+        .update({
+          code_acces: renewal.code_acces,
+          code_acces_actif: true,
+          derniere_mise_a_jour_code: renewal.derniere_mise_a_jour_code,
+          date_expiration_code: renewal.date_expiration_code,
           forfait_actif: typeForfait,
-        }));
-      }
+        })
+        .eq('id', studentId);
 
-      try {
-        await supabase
-          .from('eleves')
-          .update({
-            code_acces: renewal.code_acces,
-            code_acces_actif: true,
-            derniere_mise_a_jour_code: renewal.derniere_mise_a_jour_code,
-            date_expiration_code: renewal.date_expiration_code,
-          })
-          .eq('id', studentId);
-      } catch (e) {}
+      if (error) {
+        throw new Error(`Impossible de mettre à jour le code d'accès sur Supabase : ${error.message}`);
+      }
 
       return renewal;
     },
@@ -235,85 +182,59 @@ export function useCreateStudent() {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + 30 * 24 * 3600 * 1000);
       const code = `ADS-${Math.floor(1000 + Math.random() * 9000)}`;
-      const studentId = `child-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const isUUID = (val?: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val || '');
 
-      const insertPayload: any = {
-        id: studentId,
+      const supabaseRow: any = {
         pseudonyme: pseudo,
-        nom_complet: name,
         code_acces: code,
+      };
+
+      if (isUUID(studentData.classe_id)) {
+        supabaseRow.classe_id = studentData.classe_id;
+      }
+      if (isUUID(studentData.parent_id)) {
+        supabaseRow.parent_id = studentData.parent_id;
+      }
+
+      // 1. Insertion primaire live sur Supabase
+      const { data, error } = await supabase
+        .from('eleves')
+        .insert([supabaseRow])
+        .select()
+        .single();
+
+      if (error) {
+        throw new Error(`Impossible de créer l'élève sur Supabase : ${error.message}`);
+      }
+
+      const savedStudent: any = {
+        ...data,
+        nom_complet: name,
+        pseudonyme: data.pseudonyme || pseudo,
+        code_acces: data.code_acces || code,
         code_acces_actif: true,
         derniere_mise_a_jour_code: now.toISOString(),
         date_expiration_code: expiresAt.toISOString(),
         forfait_actif: 'mensuel',
         matricule: studentData.matricule || `ADS-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-        parent_id: studentData.parent_id || 'parent-mukendi',
         parent_nom: studentData.parent_nom || 'Parent Référent',
-        created_at: now.toISOString(),
       };
 
-      if (studentData.classe_id) {
-        insertPayload.classe_id = studentData.classe_id;
-      }
-
-      // 1. Sauvegarde sur le serveur partagé multi-appareils (/api/sync)
+      // 2. Complément serveur /api/sync pour métadonnées enrichies
       try {
         await fetch('/api/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'save_student',
-            payload: insertPayload,
+            payload: savedStudent,
           }),
         });
       } catch (syncErr: any) {
-        console.warn('Erreur synchronisation serveur student:', syncErr?.message);
+        console.warn('Complément /api/sync student non bloquant:', syncErr?.message);
       }
 
-      // 2. Enregistrer dans le cache local de secours
-      const stored = getStoredStudents();
-      saveStoredStudents([...stored, insertPayload]);
-
-      // 3. Tenter l'insertion Supabase avec les colonnes compatibles
-      try {
-        const isUUID = (val?: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val || '');
-        const supabaseRow: any = {
-          pseudonyme: pseudo,
-          code_acces: code,
-        };
-
-        if (isUUID(studentData.classe_id)) {
-          supabaseRow.classe_id = studentData.classe_id;
-        }
-        if (isUUID(studentData.parent_id)) {
-          supabaseRow.parent_id = studentData.parent_id;
-        }
-
-        const { data, error } = await supabase
-          .from('eleves')
-          .insert([supabaseRow])
-          .select()
-          .single();
-
-        if (!error && data) {
-          // Mettre à jour l'ID réel dans /api/sync
-          try {
-            await fetch('/api/sync', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'save_student',
-                payload: { ...insertPayload, id: data.id },
-              }),
-            });
-          } catch {}
-          return { ...insertPayload, id: data.id };
-        }
-      } catch (sbErr: any) {
-        console.warn('Avertissement insertion Supabase student:', sbErr?.message);
-      }
-
-      return insertPayload;
+      return savedStudent;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['students'] });

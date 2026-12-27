@@ -34,75 +34,72 @@ export const LOCAL_QUIZZES_KEY = 'ads_custom_quizzes_v1';
 export const LOCAL_QUIZ_ATTACHMENTS_KEY = 'ads_quiz_attachments_v1';
 
 export function getStoredQuizzes(): QuizItem[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_QUIZZES_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {}
-  }
   return [];
 }
 
-export function saveStoredQuizzes(quizzes: QuizItem[]) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_QUIZZES_KEY, JSON.stringify(quizzes));
-    } catch {}
-  }
+export function saveStoredQuizzes(_quizzes: QuizItem[]) {
+  // Persistance 100% live sur Supabase
 }
 
 export function getStoredAttachments(): Record<string, { quiz_id: string; quiz_titre?: string; chapitre_id: string; cours_id?: string }> {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_QUIZ_ATTACHMENTS_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {}
-  }
-  return {
-    'f27f1eec-b8e7-4365-ace7-b9309a4371f0': {
-      quiz_id: 'cb436cdb-c816-4183-91c5-b5cc4c9fce80',
-      quiz_titre: 'Quiz QCM 10 questions (Primaire - Mix)',
-      chapitre_id: 'f27f1eec-b8e7-4365-ace7-b9309a4371f0',
-      cours_id: '0430841f-f4cc-4e3d-977f-91b6adf37139',
-    },
-  };
+  return {};
 }
 
-export function saveStoredAttachments(map: Record<string, any>) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_QUIZ_ATTACHMENTS_KEY, JSON.stringify(map));
-    } catch {}
-  }
+export function saveStoredAttachments(_map: Record<string, any>) {
+  // Persistance 100% live sur Supabase
 }
 
 export function resetQuizzes() {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.removeItem(LOCAL_QUIZZES_KEY);
-      localStorage.removeItem(LOCAL_QUIZ_ATTACHMENTS_KEY);
-    } catch {}
-  }
+  // Persistance 100% live sur Supabase
 }
 
+const isUUID = (val?: string | null) =>
+  Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+
 /**
- * Hook pour récupérer la cartographie chapitre -> quiz
+ * Hook pour récupérer la cartographie chapitre -> quiz depuis Supabase
  */
 export function useQuizAttachments() {
+  const supabase = getSupabaseBrowserClient();
+
   return useQuery({
     queryKey: ['quiz_attachments'],
     queryFn: async (): Promise<Record<string, { quiz_id: string; quiz_titre?: string; chapitre_id: string; cours_id?: string }>> => {
-      const local = getStoredAttachments();
+      const map: Record<string, { quiz_id: string; quiz_titre?: string; chapitre_id: string; cours_id?: string }> = {};
+
+      // 1. Source primaire : Supabase quiz.chapitre_id
+      const { data: quizRows } = await supabase
+        .from('quiz')
+        .select('id, titre, chapitre_id, cours_id')
+        .not('chapitre_id', 'is', null);
+
+      if (quizRows) {
+        quizRows.forEach((q: any) => {
+          if (q.chapitre_id) {
+            map[q.chapitre_id] = {
+              quiz_id: q.id,
+              quiz_titre: q.titre || 'Évaluation',
+              chapitre_id: q.chapitre_id,
+              cours_id: q.cours_id || undefined,
+            };
+          }
+        });
+      }
+
+      // 2. Complément serveur /api/sync
       try {
         const res = await fetch('/api/sync?type=attachments', { cache: 'no-store' });
         const json = await res.json();
         if (json.success && json.data) {
-          const merged = { ...local, ...json.data };
-          saveStoredAttachments(merged);
-          return merged;
+          Object.entries(json.data).forEach(([chId, info]: [string, any]) => {
+            if (!map[chId]) {
+              map[chId] = info;
+            }
+          });
         }
       } catch {}
-      return local;
+
+      return map;
     },
     staleTime: 1000 * 5,
     refetchOnWindowFocus: true,
@@ -115,17 +112,16 @@ export function useQuizzes() {
   return useQuery({
     queryKey: ['quizzes'],
     queryFn: async (): Promise<QuizItem[]> => {
-      // 1. Récupérer les liaisons chapitre <-> quiz
-      let attachmentsMap: Record<string, any> = getStoredAttachments();
+      // 1. Complément liaisons serveur /api/sync
+      let attachmentsMap: Record<string, any> = {};
       try {
         const resAtt = await fetch('/api/sync?type=attachments', { cache: 'no-store' });
         const jsonAtt = await resAtt.json();
         if (jsonAtt.success && jsonAtt.data) {
-          attachmentsMap = { ...attachmentsMap, ...jsonAtt.data };
+          attachmentsMap = jsonAtt.data;
         }
       } catch {}
 
-      // Inverser pour recherche rapide par quiz_id
       const quizToChapitreMap: Record<string, { chapitre_id: string; quiz_titre?: string; cours_id?: string }> = {};
       Object.entries(attachmentsMap).forEach(([chapitreId, info]) => {
         if (info.quiz_id) {
@@ -137,7 +133,7 @@ export function useQuizzes() {
         }
       });
 
-      // 2. Récupérer les quiz depuis /api/sync
+      // 2. Complément quiz serveur /api/sync
       let syncQuizzes: QuizItem[] = [];
       try {
         const resSync = await fetch('/api/sync?type=quizzes', { cache: 'no-store' });
@@ -147,91 +143,80 @@ export function useQuizzes() {
         }
       } catch {}
 
-      // 3. Récupérer les quiz locaux
-      const localQuizzes = getStoredQuizzes();
+      // 3. Source primaire : Supabase
+      const { data: quizData, error: quizError } = await supabase
+        .from('quiz')
+        .select('*');
 
-      // 4. Récupérer depuis Supabase
-      try {
-        const { data: quizData, error: quizError } = await supabase
-          .from('quiz')
-          .select('*');
-
-        const dbMapped: QuizItem[] = (quizData || []).map((q: any) => {
-          const ans = q.answers || {};
-          const rawQuestions = Array.isArray(ans?.questions)
-            ? ans.questions
-            : Array.isArray(q.questions)
-            ? q.questions
-            : Array.isArray(q.quiz)
-            ? q.quiz
-            : Array.isArray(q.answers)
-            ? q.answers
-            : [];
-
-          const mappedQuestions: QuizQuestion[] = (rawQuestions || []).map((item: any, idx: number) => ({
-            id: item.id || `q-${idx + 1}`,
-            numOrder: item.num_order || item.numOrder || idx + 1,
-            question: item.question || `Question n°${idx + 1}`,
-            optionA: item.option_a || item.optionA || item.options?.[0] || 'Option A',
-            optionB: item.option_b || item.optionB || item.options?.[1] || 'Option B',
-            optionC: item.option_c || item.optionC || item.options?.[2] || 'Option C',
-            optionD: item.option_d || item.optionD || item.options?.[3] || 'Option D',
-            correctOption: (item.correct_option || item.correctOption || item.correct_answer || 'A').toString().toUpperCase() as 'A' | 'B' | 'C' | 'D',
-            explication: item.explication || item.explanation || 'Explication détaillée disponible.',
-            points: item.points || 1,
-          }));
-
-          const linkedAttachment = quizToChapitreMap[q.id];
-          const resolvedChapitreId = q.chapitre_id || ans.chapitre_id || linkedAttachment?.chapitre_id || null;
-          const resolvedCoursId = ans.cours_id || linkedAttachment?.cours_id || null;
-
-          return {
-            id: q.id,
-            titre: q.titre || ans.titre || 'Évaluation Standard',
-            matiere_nom: ans.matiere_nom || q.matiere_nom || q.matiere || 'Formation Générale',
-            niveau: ans.niveau || q.niveau || 'EXETAT',
-            classe: ans.classe || q.classe || 'Toutes les classes',
-            total_questions: mappedQuestions.length > 0 ? mappedQuestions.length : 10,
-            duree_minutes: ans.duree_minutes || q.duree_minutes || 30,
-            created_at: q.created_at || ans.created_at || new Date().toISOString(),
-            chapitre_id: resolvedChapitreId,
-            chapitre_titre: ans.chapitre_titre || null,
-            cours_id: resolvedCoursId,
-            cours_titre: ans.cours_titre || null,
-            questions: mappedQuestions,
-          };
-        });
-
-        // Combiner sans doublons par ID
-        const combinedMap = new Map<string, QuizItem>();
-        dbMapped.forEach((q) => combinedMap.set(q.id, q));
-        syncQuizzes.forEach((q) => {
-          const existing = combinedMap.get(q.id) || {};
-          combinedMap.set(q.id, { ...existing, ...q });
-        });
-        localQuizzes.forEach((q) => {
-          const existing = combinedMap.get(q.id) || {};
-          combinedMap.set(q.id, { ...existing, ...q });
-        });
-
-        // Enrichir les liaisons si attachées
-        const results = Array.from(combinedMap.values()).map((q) => {
-          const att = quizToChapitreMap[q.id];
-          if (att && !q.chapitre_id) {
-            return {
-              ...q,
-              chapitre_id: att.chapitre_id,
-              cours_id: q.cours_id || att.cours_id || null,
-            };
-          }
-          return q;
-        });
-
-        return results;
-      } catch (err: any) {
-        console.error('Erreur chargement quizzes:', err?.message);
-        return localQuizzes;
+      if (quizError) {
+        console.error('Erreur chargement quizzes Supabase:', quizError.message);
       }
+
+      const dbMapped: QuizItem[] = (quizData || []).map((q: any) => {
+        const ans = q.answers || {};
+        const rawQuestions = Array.isArray(ans?.questions)
+          ? ans.questions
+          : Array.isArray(q.questions)
+          ? q.questions
+          : Array.isArray(q.quiz)
+          ? q.quiz
+          : Array.isArray(q.answers)
+          ? q.answers
+          : [];
+
+        const mappedQuestions: QuizQuestion[] = (rawQuestions || []).map((item: any, idx: number) => ({
+          id: item.id || `q-${idx + 1}`,
+          numOrder: item.num_order || item.numOrder || idx + 1,
+          question: item.question || `Question n°${idx + 1}`,
+          optionA: item.option_a || item.optionA || item.options?.[0] || 'Option A',
+          optionB: item.option_b || item.optionB || item.options?.[1] || 'Option B',
+          optionC: item.option_c || item.optionC || item.options?.[2] || 'Option C',
+          optionD: item.option_d || item.optionD || item.options?.[3] || 'Option D',
+          correctOption: (item.correct_option || item.correctOption || item.correct_answer || 'A').toString().toUpperCase() as 'A' | 'B' | 'C' | 'D',
+          explication: item.explication || item.explanation || 'Explication détaillée disponible.',
+          points: item.points || 1,
+        }));
+
+        const linkedAttachment = quizToChapitreMap[q.id];
+        const resolvedChapitreId = q.chapitre_id || ans.chapitre_id || linkedAttachment?.chapitre_id || null;
+        const resolvedCoursId = q.cours_id || ans.cours_id || linkedAttachment?.cours_id || null;
+
+        return {
+          id: q.id,
+          titre: q.titre || ans.titre || 'Évaluation Standard',
+          matiere_nom: ans.matiere_nom || q.matiere_nom || q.matiere || 'Formation Générale',
+          niveau: ans.niveau || q.niveau || 'EXETAT',
+          classe: ans.classe || q.classe || 'Toutes les classes',
+          total_questions: mappedQuestions.length > 0 ? mappedQuestions.length : 10,
+          duree_minutes: ans.duree_minutes || q.duree_minutes || 30,
+          created_at: q.created_at || ans.created_at || new Date().toISOString(),
+          chapitre_id: resolvedChapitreId,
+          chapitre_titre: ans.chapitre_titre || null,
+          cours_id: resolvedCoursId,
+          cours_titre: ans.cours_titre || null,
+          questions: mappedQuestions,
+        };
+      });
+
+      // Combiner sans doublons par ID (Supabase prioritaire)
+      const combinedMap = new Map<string, QuizItem>();
+      syncQuizzes.forEach((q) => combinedMap.set(q.id, q));
+      dbMapped.forEach((q) => {
+        const existing = combinedMap.get(q.id) || {};
+        combinedMap.set(q.id, { ...existing, ...q });
+      });
+
+      return Array.from(combinedMap.values()).map((q) => {
+        const att = quizToChapitreMap[q.id];
+        if (att && !q.chapitre_id) {
+          return {
+            ...q,
+            chapitre_id: att.chapitre_id,
+            cours_id: q.cours_id || att.cours_id || null,
+          };
+        }
+        return q;
+      });
     },
     staleTime: 1000 * 5,
     refetchOnWindowFocus: true,
@@ -282,17 +267,44 @@ export function useCreateQuiz() {
           })),
       }));
 
-      const newQuizId = `quiz-${Date.now()}-${Math.random().toString(36).slice(-6)}`;
+      // 1. Insertion primaire live dans Supabase
+      const sbPayload: any = {
+        titre: payload.titre,
+        answers: {
+          questions: structuredQuestions,
+          matiere_nom: payload.matiere_nom || payload.matiere || 'Formation Générale',
+          classe: payload.classe,
+          niveau: payload.niveau,
+          duree_minutes: payload.duree_minutes,
+          cours_id: payload.cours_id || null,
+          cours_titre: payload.cours_titre || null,
+          chapitre_id: payload.chapitre_id || null,
+          chapitre_titre: payload.chapitre_titre || null,
+        },
+      };
+      if (isUUID(payload.chapitre_id)) {
+        sbPayload.chapitre_id = payload.chapitre_id;
+      }
+
+      const { data: sbData, error: sbError } = await supabase
+        .from('quiz')
+        .insert([sbPayload])
+        .select()
+        .single();
+
+      if (sbError || !sbData) {
+        throw new Error(`Impossible de créer le quiz sur Supabase : ${sbError?.message || 'Erreur inconnue'}`);
+      }
 
       const newQuizItem: QuizItem = {
-        id: newQuizId,
+        id: sbData.id,
         titre: payload.titre,
         matiere_nom: payload.matiere_nom || payload.matiere || 'Formation Générale',
         classe: payload.classe,
         niveau: payload.niveau,
         total_questions: 10,
         duree_minutes: payload.duree_minutes,
-        created_at: new Date().toISOString(),
+        created_at: sbData.created_at || new Date().toISOString(),
         chapitre_id: payload.chapitre_id || null,
         chapitre_titre: payload.chapitre_titre || null,
         cours_id: payload.cours_id || null,
@@ -300,30 +312,7 @@ export function useCreateQuiz() {
         questions: payload.questions,
       };
 
-      // 0. Insertion réelle dans la base de données Supabase
-      try {
-        const isUUID = (val?: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val || '');
-        const sbPayload: any = {
-          titre: payload.titre,
-          answers: { questions: structuredQuestions },
-        };
-        if (isUUID(payload.chapitre_id)) {
-          sbPayload.chapitre_id = payload.chapitre_id;
-        }
-        const { data: sbData, error: sbError } = await supabase
-          .from('quiz')
-          .insert([sbPayload])
-          .select()
-          .single();
-
-        if (!sbError && sbData) {
-          newQuizItem.id = sbData.id;
-        }
-      } catch (sbErr: any) {
-        console.warn('Avertissement insertion Supabase quiz:', sbErr?.message);
-      }
-
-      // 1. Sauvegarde dans le service de synchronisation partagé multi-appareils
+      // 2. Complément serveur /api/sync
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -334,10 +323,9 @@ export function useCreateQuiz() {
           }),
         });
       } catch (err: any) {
-        console.warn('Erreur API sync save_quiz:', err?.message);
+        console.warn('Complément API sync save_quiz:', err?.message);
       }
 
-      // 2. Si un chapitre est rattaché, enregistrer immédiatement la liaison
       if (payload.chapitre_id) {
         try {
           await fetch('/api/sync', {
@@ -346,7 +334,7 @@ export function useCreateQuiz() {
             body: JSON.stringify({
               action: 'attach_quiz',
               payload: {
-                quiz_id: newQuizId,
+                quiz_id: newQuizItem.id,
                 quiz_titre: payload.titre,
                 chapitre_id: payload.chapitre_id,
                 cours_id: payload.cours_id,
@@ -354,22 +342,7 @@ export function useCreateQuiz() {
             }),
           });
         } catch {}
-
-        const attStored = getStoredAttachments();
-        attStored[payload.chapitre_id] = {
-          quiz_id: newQuizId,
-          quiz_titre: payload.titre,
-          chapitre_id: payload.chapitre_id,
-          cours_id: payload.cours_id,
-        };
-        saveStoredAttachments(attStored);
       }
-
-      // 3. Sauvegarde dans le cache local
-      try {
-        const stored = getStoredQuizzes();
-        saveStoredQuizzes([newQuizItem, ...stored]);
-      } catch {}
 
       return newQuizItem;
     },
@@ -383,10 +356,11 @@ export function useCreateQuiz() {
 }
 
 /**
- * Mutation pour lier / attacher un quiz existant à une leçon (chapitre)
+ * Mutation pour lier / attacher un quiz existant à une leçon (chapitre) sur Supabase
  */
 export function useAttachQuizToLesson() {
   const queryClient = useQueryClient();
+  const supabase = getSupabaseBrowserClient();
 
   return useMutation({
     mutationFn: async (payload: {
@@ -397,7 +371,19 @@ export function useAttachQuizToLesson() {
       cours_id?: string;
       cours_titre?: string;
     }) => {
-      // 1. Envoyer à l'API de synchronisation pour propagation cross-device
+      // 1. Mise à jour live sur Supabase
+      if (isUUID(payload.quiz_id) && isUUID(payload.chapitre_id)) {
+        const { error } = await supabase
+          .from('quiz')
+          .update({ chapitre_id: payload.chapitre_id })
+          .eq('id', payload.quiz_id);
+
+        if (error) {
+          throw new Error(`Impossible de lier le quiz au chapitre sur Supabase : ${error.message}`);
+        }
+      }
+
+      // 2. Complément serveur /api/sync
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -413,36 +399,15 @@ export function useAttachQuizToLesson() {
           }),
         });
       } catch (err: any) {
-        console.warn('Erreur sync attach_quiz:', err?.message);
+        console.warn('Complément sync attach_quiz:', err?.message);
       }
 
-      // 2. Mettre à jour localement les attachements
-      const attachments = getStoredAttachments();
-      attachments[payload.chapitre_id] = {
+      return {
         quiz_id: payload.quiz_id,
         quiz_titre: payload.quiz_titre,
         chapitre_id: payload.chapitre_id,
         cours_id: payload.cours_id,
       };
-      saveStoredAttachments(attachments);
-
-      // 3. Mettre à jour la liste locale des quiz
-      const storedQuizzes = getStoredQuizzes();
-      const updatedQuizzes = storedQuizzes.map((q) => {
-        if (q.id === payload.quiz_id) {
-          return {
-            ...q,
-            chapitre_id: payload.chapitre_id,
-            chapitre_titre: payload.chapitre_titre || q.chapitre_titre,
-            cours_id: payload.cours_id || q.cours_id,
-            cours_titre: payload.cours_titre || q.cours_titre,
-          };
-        }
-        return q;
-      });
-      saveStoredQuizzes(updatedQuizzes);
-
-      return attachments[payload.chapitre_id];
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['quizzes'] });
@@ -454,13 +419,36 @@ export function useAttachQuizToLesson() {
 }
 
 /**
- * Mutation pour détacher un quiz d'une leçon (chapitre)
+ * Mutation pour détacher un quiz d'une leçon (chapitre) sur Supabase
  */
 export function useDetachQuizFromLesson() {
   const queryClient = useQueryClient();
+  const supabase = getSupabaseBrowserClient();
 
   return useMutation({
     mutationFn: async (payload: { chapitre_id: string; quiz_id?: string }) => {
+      // 1. Mise à jour live sur Supabase
+      if (isUUID(payload.quiz_id)) {
+        const { error } = await supabase
+          .from('quiz')
+          .update({ chapitre_id: null })
+          .eq('id', payload.quiz_id!);
+
+        if (error) {
+          throw new Error(`Impossible de détacher le quiz sur Supabase : ${error.message}`);
+        }
+      } else if (isUUID(payload.chapitre_id)) {
+        const { error } = await supabase
+          .from('quiz')
+          .update({ chapitre_id: null })
+          .eq('chapitre_id', payload.chapitre_id);
+
+        if (error) {
+          throw new Error(`Impossible de détacher le quiz sur Supabase : ${error.message}`);
+        }
+      }
+
+      // 2. Complément serveur /api/sync
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -471,22 +459,7 @@ export function useDetachQuizFromLesson() {
           }),
         });
       } catch (err: any) {
-        console.warn('Erreur sync detach_quiz:', err?.message);
-      }
-
-      const attachments = getStoredAttachments();
-      delete attachments[payload.chapitre_id];
-      saveStoredAttachments(attachments);
-
-      if (payload.quiz_id) {
-        const storedQuizzes = getStoredQuizzes();
-        const updated = storedQuizzes.map((q) => {
-          if (q.id === payload.quiz_id) {
-            return { ...q, chapitre_id: null, chapitre_titre: null };
-          }
-          return q;
-        });
-        saveStoredQuizzes(updated);
+        console.warn('Complément sync detach_quiz:', err?.message);
       }
 
       return { success: true };
@@ -501,29 +474,35 @@ export function useDetachQuizFromLesson() {
 }
 
 /**
- * Mutation pour soumettre les réponses d'un élève à un quiz
+ * Mutation pour soumettre les réponses d'un élève à un quiz sur Supabase
  */
 export function useSubmitQuizAnswers() {
   const queryClient = useQueryClient();
+  const supabase = getSupabaseBrowserClient();
 
   return useMutation({
     mutationFn: async (payload: {
       quiz_id: string;
+      eleve_id?: string;
       score: number;
       total_questions: number;
       reponses: Record<number, string>;
     }) => {
-      if (typeof window !== 'undefined') {
-        try {
-          const key = `ads_quiz_results_${payload.quiz_id}`;
-          const existing = localStorage.getItem(key);
-          const history = existing ? JSON.parse(existing) : [];
-          const record = {
-            ...payload,
-            completed_at: new Date().toISOString(),
-          };
-          localStorage.setItem(key, JSON.stringify([record, ...(Array.isArray(history) ? history : [])]));
-        } catch {}
+      const reussi = payload.total_questions > 0 ? (payload.score / payload.total_questions) >= 0.5 : false;
+      const attemptPayload: any = {
+        quiz_id: payload.quiz_id,
+        score: payload.score,
+        total_questions: payload.total_questions,
+        reponses: payload.reponses,
+        reussi,
+      };
+      if (isUUID(payload.eleve_id)) {
+        attemptPayload.eleve_id = payload.eleve_id;
+      }
+
+      const { error } = await supabase.from('quiz_attempts').insert([attemptPayload]);
+      if (error) {
+        console.warn('Avertissement enregistrement quiz_attempts Supabase:', error.message);
       }
 
       return payload;

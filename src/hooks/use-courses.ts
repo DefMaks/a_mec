@@ -42,34 +42,19 @@ export const LOCAL_COURSES_KEY = 'e_rdc_custom_courses_v1';
 export const LOCAL_CHAPTERS_KEY = 'e_rdc_custom_chapters_v1';
 
 export function getStoredCourses(): CourseItem[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_COURSES_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {}
-  }
   return [];
 }
 
-export function saveStoredCourses(courses: CourseItem[]) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_COURSES_KEY, JSON.stringify(courses));
-    } catch {}
-  }
+export function saveStoredCourses(_courses: CourseItem[]) {
+  // Persistance 100% live sur Supabase
 }
 
 export function resetAllCoursesAndContent() {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.removeItem(LOCAL_COURSES_KEY);
-      localStorage.removeItem(LOCAL_CHAPTERS_KEY);
-      localStorage.removeItem('ads_custom_quizzes_v1');
-      localStorage.removeItem('e_rdc_cours_classes_assignments');
-      localStorage.setItem('e_rdc_reset_applied_v2', 'true');
-    } catch {}
-  }
+  // Persistance 100% live sur Supabase
 }
+
+const isUUID = (val?: string | null) =>
+  Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
 export function useCourses(classeId?: string, isSuperAdmin: boolean = false) {
   const supabase = getSupabaseBrowserClient();
@@ -78,42 +63,33 @@ export function useCourses(classeId?: string, isSuperAdmin: boolean = false) {
     queryKey: ['courses', classeId, isSuperAdmin],
     queryFn: async (): Promise<CourseItem[]> => {
       try {
-        // 1. Récupérer les cours depuis Supabase
+        // 1. Récupérer les cours depuis Supabase (source de vérité)
         let coursData: any[] = [];
-        try {
-          const { data, error } = await supabase
-            .from('cours')
-            .select('*')
-            .order('created_at', { ascending: false });
+        const { data, error } = await supabase
+          .from('cours')
+          .select('*')
+          .order('created_at', { ascending: false });
 
-          if (!error && data) {
-            coursData = data;
-          }
-        } catch (err: any) {
-          console.warn('Erreur chargement cours Supabase:', err?.message);
+        if (error) {
+          console.error('Erreur chargement cours Supabase:', error.message);
+        } else if (data) {
+          coursData = data;
         }
 
-        // 2. Récupérer les cours synchronisés via le serveur (partagés tous appareils)
+        // 2. Complément serveur (/api/sync) si présent
         let syncCourses: any[] = [];
         try {
-          const resSync = await fetch('/api/sync?type=courses');
+          const resSync = await fetch('/api/sync?type=courses', { cache: 'no-store' });
           const jsonSync = await resSync.json();
           if (jsonSync.success && Array.isArray(jsonSync.data)) {
             syncCourses = jsonSync.data;
           }
         } catch {}
 
-        // 3. Récupérer les cours stockés localement
-        const localCourses = getStoredCourses();
-
-        // 4. Fusionner tous les cours par identifiant unique
+        // 3. Fusionner (Supabase prioritaire)
         const coursesMap = new Map<string, any>();
-        coursData.forEach((c) => coursesMap.set(c.id, c));
-        syncCourses.forEach((c) => {
-          const prev = coursesMap.get(c.id) || {};
-          coursesMap.set(c.id, { ...prev, ...c });
-        });
-        localCourses.forEach((c) => {
+        syncCourses.forEach((c) => coursesMap.set(c.id, c));
+        coursData.forEach((c) => {
           const prev = coursesMap.get(c.id) || {};
           coursesMap.set(c.id, { ...prev, ...c });
         });
@@ -122,20 +98,21 @@ export function useCourses(classeId?: string, isSuperAdmin: boolean = false) {
 
         let matieresList: any[] = [];
         let chapitresList: any[] = [];
+        let assignments: any[] = [];
 
-        try {
-          const { data: mData } = await supabase.from('matiere').select('*');
-          if (mData) matieresList = mData;
-        } catch {}
+        const [{ data: mData }, { data: chData }, { data: ccData }] = await Promise.all([
+          supabase.from('matiere').select('*'),
+          supabase.from('chapitres').select('*'),
+          supabase.from('cours_classes').select('*'),
+        ]);
 
-        try {
-          const { data: chData } = await supabase.from('chapitres').select('*');
-          if (chData) chapitresList = chData;
-        } catch {}
+        if (mData) matieresList = mData;
+        if (chData) chapitresList = chData;
+        if (ccData) assignments = ccData;
 
-        // Récupérer les chapitres synchronisés du serveur
+        // Complément chapitres serveur (/api/sync)
         try {
-          const resCh = await fetch('/api/sync?type=chapitres');
+          const resCh = await fetch('/api/sync?type=chapitres', { cache: 'no-store' });
           const jsonCh = await resCh.json();
           if (jsonCh.success && Array.isArray(jsonCh.data)) {
             jsonCh.data.forEach((sch: any) => {
@@ -146,26 +123,9 @@ export function useCourses(classeId?: string, isSuperAdmin: boolean = false) {
           }
         } catch {}
 
-        // Récupérer les chapitres locaux
-        if (typeof window !== 'undefined') {
-          try {
-            const rawCh = localStorage.getItem(LOCAL_CHAPTERS_KEY);
-            if (rawCh) {
-              const localCh = JSON.parse(rawCh);
-              localCh.forEach((lch: any) => {
-                if (!chapitresList.some((c) => c.id === lch.id)) {
-                  chapitresList.push(lch);
-                }
-              });
-            }
-          } catch {}
-        }
-
-        const assignments = getInitialAssignments();
-
         const allMapped = mergedCourses.map((item: any) => {
           const matchedMatiere = matieresList.find((m) => m.id === item.matiere_id);
-          
+
           // Chapitres associés
           let matchedChapitres = chapitresList.filter((ch) => ch.cours_id === item.id);
           if (matchedChapitres.length === 0 && Array.isArray(item.chapitres)) {
@@ -256,34 +216,21 @@ export function useCreateCourse() {
         is_published: true,
       };
 
-      if (courseData.matiere_id) insertPayload.matiere_id = courseData.matiere_id;
-      if (courseData.classe) insertPayload.classe = courseData.classe;
+      if (isUUID(courseData.matiere_id)) insertPayload.matiere_id = courseData.matiere_id;
+      if (isUUID(courseData.classe_id)) insertPayload.classe_id = courseData.classe_id;
+      if (isUUID(courseData.enseignant_id)) insertPayload.enseignant_id = courseData.enseignant_id;
 
-      let insertedCourse: any = null;
+      const { data: insertedCourse, error } = await supabase
+        .from('cours')
+        .insert([insertPayload])
+        .select()
+        .single();
 
-      try {
-        const { data, error } = await supabase
-          .from('cours')
-          .insert([insertPayload])
-          .select()
-          .single();
-
-        if (!error && data) {
-          insertedCourse = data;
-        }
-      } catch {}
-
-      if (!insertedCourse) {
-        insertedCourse = {
-          id: `cours-${Date.now()}`,
-          titre: courseData.titre,
-          description: courseData.description || '',
-          matiere_id: courseData.matiere_id,
-          created_at: new Date().toISOString(),
-        };
+      if (error || !insertedCourse) {
+        throw new Error(`Impossible de créer le cours sur Supabase : ${error?.message || 'Erreur inconnue'}`);
       }
 
-      // Persistance dans le cache local des cours et sur le serveur partagé
+      // Complément serveur /api/sync
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -295,57 +242,35 @@ export function useCreateCourse() {
         });
       } catch {}
 
-      try {
-        const stored = getStoredCourses();
-        saveStoredCourses([
-          insertedCourse,
-          ...stored.filter((c) => c.id !== insertedCourse.id),
-        ]);
-      } catch {}
+      // Assigner à la table cours_classes sur Supabase
+      const targetClasses = (
+        courseData.target_classe_ids && courseData.target_classe_ids.length > 0
+          ? courseData.target_classe_ids
+          : courseData.classe_id
+          ? [courseData.classe_id]
+          : []
+      ).filter((clId) => isUUID(clId));
 
-      // Assigner à la table cours_classes
-      const targetClasses = courseData.target_classe_ids && courseData.target_classe_ids.length > 0
-        ? courseData.target_classe_ids
-        : [courseData.classe_id || null];
+      if (targetClasses.length > 0) {
+        const rows = targetClasses.map((clId) => ({
+          cours_id: insertedCourse.id,
+          classe_id: clId,
+          enseignant_id: isUUID(courseData.enseignant_id) ? courseData.enseignant_id : null,
+          est_actif: true,
+        }));
 
-      const currentAssignments = getInitialAssignments();
-      const newAssignments = targetClasses.map((clId) => ({
-        id: `assign-${insertedCourse.id}-${clId}-${Date.now()}`,
-        cours_id: insertedCourse.id,
-        classe_id: clId,
-        enseignant_id: courseData.enseignant_id || undefined,
-        est_actif: true,
-        annee_scolaire: '2025-2026',
-        created_at: new Date().toISOString(),
-      }));
-
-      // Sauvegarde
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(
-            'e_rdc_cours_classes_assignments',
-            JSON.stringify([...currentAssignments, ...newAssignments])
-          );
-        } catch {}
+        const { error: ccError } = await supabase.from('cours_classes').insert(rows);
+        if (ccError) {
+          console.warn('Avertissement assignation cours_classes Supabase:', ccError.message);
+        }
       }
-
-      try {
-        await supabase.from('cours_classes').insert(
-          newAssignments.map((a) => ({
-            cours_id: a.cours_id,
-            classe_id: a.classe_id,
-            enseignant_id: a.enseignant_id,
-            est_actif: true,
-          }))
-        );
-      } catch {}
 
       return insertedCourse;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['cours_classes'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-chapters'] });
+      queryClient.invalidateQueries({ queryKey: ['teacher_chapters'] });
     },
   });
 }

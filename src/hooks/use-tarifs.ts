@@ -41,44 +41,28 @@ export const DEFAULT_TARIFS: TarifCodeAcces[] = [
   },
 ];
 
-const LOCAL_TARIFS_STORAGE_KEY = 'ads_tarifs_codes_acces_v1';
-
 export function useTarifs() {
   const supabase = createClient();
 
   return useQuery({
     queryKey: ['tarifs_codes_acces'],
     queryFn: async () => {
-      // 1. Essayer de récupérer depuis Supabase
-      try {
-        const { data, error } = await supabase
-          .from('tarifs_codes_acces')
-          .select('*')
-          .order('montant', { ascending: true });
+      const { data, error } = await supabase
+        .from('tarifs_codes_acces')
+        .select('*')
+        .order('montant', { ascending: true });
 
-        if (!error && data && data.length > 0) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(LOCAL_TARIFS_STORAGE_KEY, JSON.stringify(data));
-          }
-          return data as TarifCodeAcces[];
-        }
-      } catch (err) {
-        console.warn('Table tarifs_codes_acces non disponible sur Supabase, utilisation du cache/défaut:', err);
+      if (!error && data && data.length > 0) {
+        return data as TarifCodeAcces[];
       }
 
-      // 2. Fallback localStorage
-      if (typeof window !== 'undefined') {
-        const cached = localStorage.getItem(LOCAL_TARIFS_STORAGE_KEY);
-        if (cached) {
-          try {
-            return JSON.parse(cached) as TarifCodeAcces[];
-          } catch {}
-        }
+      if (error) {
+        console.warn('Erreur lecture tarifs_codes_acces Supabase:', error.message);
       }
 
       return DEFAULT_TARIFS;
     },
-    staleTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 1000 * 60 * 5,
   });
 }
 
@@ -95,73 +79,27 @@ export function useUpdateTarif() {
       duree_jours?: number;
       description?: string;
     }) => {
-      // 1. Mise à jour Supabase si possible
-      try {
-        const { data, error } = await supabase
-          .from('tarifs_codes_acces')
-          .update({
-            montant: updatedTarif.montant,
-            devise: updatedTarif.devise || 'USD',
-            nom: updatedTarif.nom,
-            duree_jours: updatedTarif.duree_jours,
-            description: updatedTarif.description,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('type_forfait', updatedTarif.type_forfait)
-          .select();
+      const payload = {
+        type_forfait: updatedTarif.type_forfait,
+        montant: updatedTarif.montant,
+        devise: updatedTarif.devise || 'USD',
+        nom: updatedTarif.nom,
+        duree_jours: updatedTarif.duree_jours,
+        description: updatedTarif.description,
+        updated_at: new Date().toISOString(),
+      };
 
-        if (error) {
-          console.warn('Erreur update Supabase tarifs, tentative upsert:', error.message);
-          await supabase
-            .from('tarifs_codes_acces')
-            .upsert(
-              {
-                type_forfait: updatedTarif.type_forfait,
-                montant: updatedTarif.montant,
-                devise: updatedTarif.devise || 'USD',
-                nom: updatedTarif.nom,
-                duree_jours: updatedTarif.duree_jours,
-                description: updatedTarif.description,
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: 'type_forfait' }
-            );
-        }
-      } catch (e) {
-        console.warn('Exception update/upsert tarifs:', e);
+      const { data, error } = await supabase
+        .from('tarifs_codes_acces')
+        .upsert(payload, { onConflict: 'type_forfait' })
+        .select()
+        .single();
+
+      if (error) {
+        throw new Error(`Impossible de mettre à jour le tarif sur Supabase : ${error.message}`);
       }
 
-      // 2. Mise à jour locale persistante
-      if (typeof window !== 'undefined') {
-        const cached = localStorage.getItem(LOCAL_TARIFS_STORAGE_KEY);
-        let currentTarifs: TarifCodeAcces[] = cached ? JSON.parse(cached) : [...DEFAULT_TARIFS];
-
-        const index = currentTarifs.findIndex((t) => t.type_forfait === updatedTarif.type_forfait);
-        if (index >= 0) {
-          currentTarifs[index] = {
-            ...currentTarifs[index],
-            ...updatedTarif,
-            updated_at: new Date().toISOString(),
-          };
-        } else {
-          currentTarifs.push({
-            id: `tarif-${updatedTarif.type_forfait}`,
-            nom: updatedTarif.nom || `Forfait ${updatedTarif.type_forfait}`,
-            montant: updatedTarif.montant,
-            devise: updatedTarif.devise || 'USD',
-            duree_jours: updatedTarif.duree_jours || 30,
-            type_forfait: updatedTarif.type_forfait,
-            actif: true,
-            description: updatedTarif.description || '',
-            updated_at: new Date().toISOString(),
-            created_at: new Date().toISOString(),
-          });
-        }
-
-        localStorage.setItem(LOCAL_TARIFS_STORAGE_KEY, JSON.stringify(currentTarifs));
-      }
-
-      return updatedTarif;
+      return data || updatedTarif;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tarifs_codes_acces'] });

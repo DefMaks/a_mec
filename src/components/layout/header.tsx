@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { UserNav } from './user-nav';
+import { ThemeToggle } from './theme-toggle';
 import { Bell, Calendar, Sparkles } from 'lucide-react';
 import { APP_NAME } from '@/lib/config';
 
@@ -55,6 +56,9 @@ export function Header() {
             <option value="2024-2025" className="text-[#1E293B]">2024 - 2025 (Archivée)</option>
           </select>
         </div>
+
+        {/* Theme Toggle (Light / Dark) */}
+        <ThemeToggle />
 
         {/* Notification Bell */}
         <div className="relative">

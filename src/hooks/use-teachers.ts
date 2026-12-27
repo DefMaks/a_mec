@@ -37,42 +37,23 @@ const REMOVED_DEFAULT_TEACHER_IDS = [
 ];
 
 export function getStoredTeachers(): any[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_TEACHERS_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return parsed.filter((t: any) => !REMOVED_DEFAULT_TEACHER_IDS.includes(t.id));
-      }
-    } catch {}
-  }
   return [];
 }
 
 export function resetTeachersToDefault() {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.removeItem(LOCAL_TEACHERS_KEY);
-      localStorage.removeItem(LOCAL_TEACHER_CLASSES_KEY);
-      localStorage.removeItem(LOCAL_CLASS_TITULAIRE_MAP);
-    } catch {}
-  }
+  // Persistance 100% live sur Supabase
 }
 
-export function saveStoredTeachers(list: any[]) {
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_TEACHERS_KEY, JSON.stringify(list));
-    } catch {}
-  }
+export function saveStoredTeachers(_list: any[]) {
+  // Persistance 100% live sur Supabase
 }
 
 export function getTeacherClassesMap(): Record<string, { classIds: string[]; titulaireClassIds: string[] }> {
-  return getStoredTeacherClassesMap();
+  return {};
 }
 
-export function saveTeacherClassesMap(map: Record<string, { classIds: string[]; titulaireClassIds: string[] }>) {
-  saveStoredTeacherClassesMap(map);
+export function saveTeacherClassesMap(_map: Record<string, { classIds: string[]; titulaireClassIds: string[] }>) {
+  // Persistance 100% live sur Supabase
 }
 
 export function useTeachers(
@@ -113,25 +94,6 @@ export function useTeachers(
           });
         }
       } catch {}
-
-      // Récupérer aussi les classes custom locales
-      if (typeof window !== 'undefined') {
-        try {
-          const s = localStorage.getItem(LOCAL_CLASSES_KEY);
-          if (s) {
-            const custom = JSON.parse(s);
-            custom.forEach((cc: any) => {
-              const existing = mergedClassesMap.get(cc.id);
-              mergedClassesMap.set(cc.id, {
-                ...(existing || {}),
-                id: cc.id,
-                nom: cc.nom || cc.name || existing?.nom || 'Classe',
-                titulaire_id: cc.titulaire_id || existing?.titulaire_id || null,
-              });
-            });
-          }
-        } catch {}
-      }
 
       const allClassesList = Array.from(mergedClassesMap.values());
 
@@ -265,14 +227,7 @@ export function useTeachers(
 
       // 4. Enrichir chaque profil avec le statut actif et ses affectations de classes
       const enrichedList: TeacherItem[] = Array.from(mergedMap.values()).map((prof) => {
-        // Vérifier override statut actif local
-        let isActive = prof.active !== false && prof.actif !== false;
-        if (typeof window !== 'undefined') {
-          const override = localStorage.getItem(`e_rdc_teacher_active_${prof.id}`);
-          if (override !== null) {
-            isActive = override === 'true';
-          }
-        }
+        const isActive = prof.active !== false && prof.actif !== false;
 
         const mappedAssignments = teacherClassMap[prof.id];
         let allAssignedIds: string[] = [];
@@ -561,10 +516,7 @@ export function useUpdateTeacher() {
       const { id, nom_complet, email, telephone, role, ecole_id, active, assigned_class_ids, titulaire_class_ids } =
         payload;
 
-      // 1. Mettre à jour le stockage local
-      const stored = getStoredTeachers();
-      const existingIdx = stored.findIndex((t) => t.id === id);
-
+      // 1. Mise à jour directe sur Supabase (profiles, teacher, classes)
       const updatedRecord = {
         id,
         nom_complet,
@@ -579,79 +531,45 @@ export function useUpdateTeacher() {
         updated_at: new Date().toISOString(),
       };
 
-      if (existingIdx >= 0) {
-        stored[existingIdx] = { ...stored[existingIdx], ...updatedRecord };
-        saveStoredTeachers(stored);
-      } else {
-        saveStoredTeachers([...stored, updatedRecord]);
-      }
-
-      if (typeof window !== 'undefined' && active !== undefined) {
-        localStorage.setItem(`e_rdc_teacher_active_${id}`, String(active));
-      }
-
-      // 2. Mettre à jour la cartographie des classes assignées
-      if (assigned_class_ids !== undefined || titulaire_class_ids !== undefined) {
-        const map = getTeacherClassesMap();
-        map[id] = {
-          classIds: assigned_class_ids || [],
-          titulaireClassIds: titulaire_class_ids || [],
-        };
-        saveTeacherClassesMap(map);
-
-        // Mettre à jour les classes custom dans le stockage local
-        if (typeof window !== 'undefined') {
-          try {
-            const s = localStorage.getItem('e_rdc_custom_classes');
-            if (s) {
-              const list = JSON.parse(s);
-              const updatedList = list.map((c: any) => {
-                if (titulaire_class_ids?.includes(c.id)) {
-                  return { ...c, titulaire_id: id };
-                }
-                if (c.titulaire_id === id && !titulaire_class_ids?.includes(c.id)) {
-                  return { ...c, titulaire_id: null };
-                }
-                return c;
-              });
-              localStorage.setItem('e_rdc_custom_classes', JSON.stringify(updatedList));
-            }
-          } catch {}
+      // Mise à jour Supabase des classes titulaires
+      if (titulaire_class_ids !== undefined) {
+        if (titulaire_class_ids.length > 0) {
+          const { error: clsErr } = await supabase
+            .from('classes')
+            .update({ titulaire_id: id })
+            .in('id', titulaire_class_ids);
+          if (clsErr) console.warn('Erreur mise à jour classes titulaires Supabase:', clsErr.message);
         }
-
-        // Tenter la mise à jour Supabase des classes
-        try {
-          if (titulaire_class_ids && titulaire_class_ids.length > 0) {
-            await supabase
-              .from('classes')
-              .update({ titulaire_id: id })
-              .in('id', titulaire_class_ids);
-          }
-        } catch {}
       }
 
-      // 3. Tenter la mise à jour Supabase de la table teacher et profile
-      try {
-        const metaPayload = JSON.stringify({
-          nom_complet: updatedRecord.nom_complet,
-          email: updatedRecord.email,
-          telephone: updatedRecord.telephone,
-          role: updatedRecord.role,
-          specialite: (existingIdx >= 0 && stored[existingIdx]?.specialite) || 'Enseignement Primaire',
-          assigned_class_ids: updatedRecord.assigned_class_ids,
-          titulaire_class_ids: updatedRecord.titulaire_class_ids,
-          ecole_id: updatedRecord.ecole_id,
-        });
+      // Mise à jour Supabase table teacher
+      const metaPayload = JSON.stringify({
+        nom_complet: updatedRecord.nom_complet,
+        email: updatedRecord.email,
+        telephone: updatedRecord.telephone,
+        role: updatedRecord.role,
+        specialite: 'Enseignement Primaire',
+        assigned_class_ids: updatedRecord.assigned_class_ids,
+        titulaire_class_ids: updatedRecord.titulaire_class_ids,
+        ecole_id: updatedRecord.ecole_id,
+      });
 
-        await supabase
-          .from('teacher')
-          .update({ specialite: metaPayload })
-          .eq('profile_id', id);
-      } catch (err: any) {
-        console.warn('Erreur mise à jour table teacher Supabase:', err?.message);
-      }
+      const { error: tErr } = await supabase
+        .from('teacher')
+        .update({ specialite: metaPayload })
+        .eq('profile_id', id);
+      if (tErr) console.warn('Erreur mise à jour table teacher Supabase:', tErr.message);
 
-      // Synchroniser avec l'API serveur Next.js pour partage immédiat PC <-> Mobile
+      // Mise à jour Supabase table profiles
+      const updateObj: any = { nom_complet };
+      if (role) updateObj.role = role;
+      if (ecole_id) updateObj.ecole_id = ecole_id;
+      if (active !== undefined) updateObj.active = active;
+
+      const { error: pErr } = await supabase.from('profiles').update(updateObj).eq('id', id);
+      if (pErr) console.warn('Erreur mise à jour Supabase profile:', pErr.message);
+
+      // Complément serveur /api/sync
       try {
         await fetch('/api/sync', {
           method: 'POST',
@@ -662,17 +580,7 @@ export function useUpdateTeacher() {
           }),
         });
       } catch (err: any) {
-        console.warn('Erreur API sync save_teacher:', err?.message);
-      }
-
-      try {
-        const updateObj: any = { nom_complet };
-        if (role) updateObj.role = role;
-        if (ecole_id) updateObj.ecole_id = ecole_id;
-
-        await supabase.from('profiles').update(updateObj).eq('id', id);
-      } catch (err: any) {
-        console.warn('Erreur mise à jour Supabase profile:', err?.message);
+        console.warn('Complément API sync save_teacher:', err?.message);
       }
 
       return updatedRecord;
@@ -697,27 +605,26 @@ export function useToggleTeacherActive() {
     mutationFn: async ({ teacherId, currentActive }: { teacherId: string; currentActive: boolean }) => {
       const nextActive = !currentActive;
 
-      // 1. Mettre à jour dans localStorage
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`e_rdc_teacher_active_${teacherId}`, String(nextActive));
+      // Mise à jour live sur Supabase
+      const { error } = await supabase
+        .from('profiles')
+        .update({ active: nextActive })
+        .eq('id', teacherId);
+
+      if (error) {
+        throw new Error(`Impossible de modifier le statut de l'enseignant sur Supabase : ${error.message}`);
       }
 
-      const stored = getStoredTeachers();
-      const idx = stored.findIndex((t) => t.id === teacherId);
-      if (idx >= 0) {
-        stored[idx].active = nextActive;
-        stored[idx].actif = nextActive;
-        saveStoredTeachers(stored);
-      } else {
-        const def = DEFAULT_TEACHERS.find((t) => t.id === teacherId);
-        if (def) {
-          saveStoredTeachers([...stored, { ...def, active: nextActive, actif: nextActive }]);
-        }
-      }
-
-      // 2. Tenter de synchroniser si une colonne actif/active existe
+      // Complément serveur /api/sync
       try {
-        await supabase.from('profiles').update({ actif: nextActive }).eq('id', teacherId);
+        await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_teacher',
+            payload: { id: teacherId, active: nextActive, actif: nextActive },
+          }),
+        });
       } catch {}
 
       return { teacherId, active: nextActive };
@@ -746,87 +653,35 @@ export function useAssignTeacherClasses() {
       assignedClassIds: string[];
       titulaireClassIds?: string[];
     }) => {
-      // 1. Sauvegarder la cartographie des classes assignées
-      const teacherMap = getStoredTeacherClassesMap();
-      teacherMap[teacherId] = {
-        classIds: assignedClassIds,
-        titulaireClassIds,
-      };
+      // 1. Mise à jour directe sur Supabase (classes titulaires)
+      if (titulaireClassIds.length > 0) {
+        const { error } = await supabase
+          .from('classes')
+          .update({ titulaire_id: teacherId })
+          .in('id', titulaireClassIds);
 
-      // 2. Mettre à jour la cartographie globale des titulaires
-      const titulaireMap = getStoredClassTitulaireMap();
-
-      // Pour les promotions où cet enseignant est titulaire
-      titulaireClassIds.forEach((cId) => {
-        titulaireMap[cId] = teacherId;
-        // Retirer ce titulariat des autres enseignants
-        Object.keys(teacherMap).forEach((otherId) => {
-          if (otherId !== teacherId) {
-            teacherMap[otherId].titulaireClassIds = (teacherMap[otherId].titulaireClassIds || []).filter(
-              (id) => id !== cId
-            );
-          }
-        });
-      });
-
-      // Retirer le titulariat des promotions qui ne sont plus dans titulaireClassIds
-      Object.entries(titulaireMap).forEach(([cId, tId]) => {
-        if (tId === teacherId && !titulaireClassIds.includes(cId)) {
-          delete titulaireMap[cId];
-        }
-      });
-
-      saveStoredTeacherClassesMap(teacherMap);
-      saveStoredClassTitulaireMap(titulaireMap);
-
-      // Synchroniser l'objet enseignant dans getStoredTeachers() et /api/sync
-      const stored = getStoredTeachers();
-      const existing = stored.find((t) => t.id === teacherId);
-      if (existing) {
-        existing.assigned_class_ids = assignedClassIds;
-        existing.titulaire_class_ids = titulaireClassIds;
-        saveStoredTeachers(stored);
-
-        try {
-          await fetch('/api/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'save_teacher',
-              payload: existing,
-            }),
-          });
-        } catch (err: any) {
-          console.warn('Erreur API sync assign classes:', err?.message);
+        if (error) {
+          throw new Error(`Impossible d'assigner le titulaire sur Supabase : ${error.message}`);
         }
       }
 
-      // 3. Mettre à jour les classes custom
-      if (typeof window !== 'undefined') {
-        try {
-          const s = localStorage.getItem(LOCAL_CLASSES_KEY);
-          if (s) {
-            const list = JSON.parse(s);
-            const updated = list.map((c: any) => {
-              if (titulaireClassIds.includes(c.id)) {
-                return { ...c, titulaire_id: teacherId };
-              }
-              if (c.titulaire_id === teacherId && !titulaireClassIds.includes(c.id)) {
-                return { ...c, titulaire_id: null };
-              }
-              return c;
-            });
-            localStorage.setItem(LOCAL_CLASSES_KEY, JSON.stringify(updated));
-          }
-        } catch {}
-      }
-
-      // 4. Tenter la mise à jour Supabase sur classes
+      // 2. Complément serveur /api/sync
       try {
-        if (titulaireClassIds.length > 0) {
-          await supabase.from('classes').update({ titulaire_id: teacherId }).in('id', titulaireClassIds);
-        }
-      } catch {}
+        await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_teacher',
+            payload: {
+              id: teacherId,
+              assigned_class_ids: assignedClassIds,
+              titulaire_class_ids: titulaireClassIds,
+            },
+          }),
+        });
+      } catch (err: any) {
+        console.warn('Complément API sync assign classes:', err?.message);
+      }
 
       return { teacherId, assignedClassIds, titulaireClassIds };
     },

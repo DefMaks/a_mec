@@ -1,13 +1,40 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+  /* Règle 60-30-10 (rules/v24300gl0001dc451j7og65utoa3kmug.mp4) */
+  /* 60 % : Fond principal */
+  --ads-canvas: #FFFFFF;
+  /* 30 % : Nuances du fond (cartes, panneaux, bordures) */
+  --ads-surface: #F3F5F8;
+  --ads-card: #FFFFFF;
+  --ads-border: #E6EAF0;
+  /* 10 % : Couleur de marque (uniquement les actions à toucher) */
   --ads-primary: #0F2C59;
   --ads-gold: #D4AF37;
-  --ads-canvas: #F8FAFC;
-  --ads-card: #FFFFFF;
-  --ads-ink: #1E293B;
-  --ads-muted: #64748B;
-  --ads-border: #E2E8F0;
+  /* Texte neutre */
+  --ads-ink: #0F172A;
+  --ads-muted: #475569;
+  /* Transitions (rules/v24300gl0001dclvnlnog65sg967dbv0.mp4) */
+  --ads-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ads-duration-enter: 240ms;
+  --ads-duration-exit: 180ms;
+}
+
+html.dark {
+  color-scheme: dark;
+  /* 60 % : Fond principal */
+  --ads-canvas: #121212;
+  /* 30 % : Nuances du fond (cartes, panneaux, bordures) */
+  --ads-surface: #1E1E1E;
+  --ads-card: #242424;
+  --ads-border: #2E2E2E;
+  /* 10 % : Couleur de marque lumineuse & lisible */
+  --ads-primary: #3B82F6;
+  --ads-gold: #D4AF37;
+  /* Texte neutre (contraste >= 4.5:1) */
+  --ads-ink: #F8FAFC;
+  --ads-muted: #94A3B8;
 }
 
 @layer base {
@@ -149,4 +176,88 @@
   margin: 0.75rem auto;
   border: 1px solid #E2E8F0;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* Dark Mode Adaptive Surface & Contrast Rules (WCAG AA >= 4.5:1) */
+html.dark body {
+  background-color: var(--ads-canvas);
+  color: var(--ads-ink);
+}
+
+html.dark header {
+  background-color: var(--ads-surface);
+  border-bottom-color: var(--ads-border);
+  color: var(--ads-ink);
+}
+
+html.dark aside {
+  background-color: var(--ads-surface);
+  border-right-color: var(--ads-border);
+  color: var(--ads-ink);
+}
+
+html.dark .bg-white {
+  background-color: var(--ads-card);
+}
+
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F3F5F8\],
+html.dark .bg-\[\#F1F5F9\] {
+  background-color: var(--ads-surface);
+}
+
+html.dark .bg-\[\#EFF6FF\] {
+  background-color: rgba(59, 130, 246, 0.16);
+}
+
+html.dark .border-\[\#E2E8F0\],
+html.dark .border-\[\#E6EAF0\],
+html.dark .border-slate-200,
+html.dark .border-gray-200 {
+  border-color: var(--ads-border);
+}
+
+html.dark .divide-\[\#F1F5F9\] > :not(:last-child),
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: var(--ads-border);
+}
+
+html.dark .text-\[\#1E293B\],
+html.dark .text-\[\#0F172A\],
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: var(--ads-ink);
+}
+
+html.dark .text-\[\#0F2C59\] {
+  color: #93C5FD;
+}
+
+html.dark .text-\[\#64748B\],
+html.dark .text-\[\#475569\],
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: var(--ads-muted);
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark textarea,
+html.dark select {
+  background-color: var(--ads-card);
+  color: var(--ads-ink);
+  border-color: var(--ads-border);
+}
+
+html.dark .ProseMirror h2,
+html.dark .ProseMirror h3 {
+  color: #93C5FD;
+}
+
+html.dark .ProseMirror blockquote {
+  background-color: rgba(212, 175, 55, 0.12);
+  color: #FDE68A;
+}
+
+html.dark .ProseMirror img {
+  border-color: var(--ads-border);
 }
