@@ -43,13 +43,17 @@ import {
   ExternalLink,
   Award,
   FileCheck,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import { TipTapEditor } from '@/components/editor/tiptap-editor';
 import { RichTextView } from '@/components/editor/rich-text-view';
 import { RoleGuard } from '@/components/layout/role-guard';
+import { useRole } from '@/context/role-context';
 import { stripHtmlTags } from '@/lib/html-utils';
 
 export default function TeacherCoursesPage() {
+  const { isSuperAdmin, isAdmin } = useRole();
   const { data: me, isLoading: loadingMe } = useTeacherMe();
   const profileId = me?.profileId || null;
 
@@ -69,9 +73,14 @@ export default function TeacherCoursesPage() {
 
   // State
   const [activeTab, setActiveTab] = useState<'chapters' | 'courses'>('chapters');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCourseFilter, setSelectedCourseFilter] = useState('ALL');
   const [selectedMatiereFilter, setSelectedMatiereFilter] = useState('ALL');
+
+  const showClassBadge = Boolean(
+    isSuperAdmin || isAdmin || (assignments?.classes && assignments.classes.length > 1)
+  );
 
   // Modals
   const [isChapterModalOpen, setIsChapterModalOpen] = useState(false);
@@ -284,32 +293,27 @@ export default function TeacherCoursesPage() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-[#0F2C59]/10 text-[#0F2C59] uppercase tracking-wider">
-                Espace Pédagogique
-              </span>
               {me?.teacherMeta?.specialite && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FFFBEB] text-[#D4AF37] border border-[#D4AF37]/30">
-                  Spécialité : {me.teacherMeta.specialite}
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#D4AF37]/30">
+                  {me.teacherMeta.specialite}
                 </span>
               )}
             </div>
             <h1 className="text-xl font-bold text-[#0F2C59] mt-1 flex items-center gap-2">
               {loadingMe ? 'Chargement du profil...' : me?.nomComplet || 'Professeur'}
             </h1>
-            <div className="flex items-center gap-4 text-xs text-[#64748B] mt-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B] mt-1">
               <span className="flex items-center gap-1.5 font-medium">
                 <School className="w-3.5 h-3.5 text-[#0F2C59]" />
-                {me?.ecole?.nom || 'Académie du Salut (ADS)'}
+                {me?.ecole?.nom || 'Académie du Salut'}
               </span>
-              <span className="text-[#CBD5E1]">•</span>
               <span className="flex items-center gap-1">
                 <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
-                {coursList.length} Cours actifs
+                {coursList.length} cours
               </span>
-              <span className="text-[#CBD5E1]">•</span>
               <span className="flex items-center gap-1">
                 <FileText className="w-3.5 h-3.5 text-[#008080]" />
-                {chapitresList.length} Leçons / Chapitres
+                {chapitresList.length} {chapitresList.length > 1 ? 'leçons' : 'leçon'}
               </span>
             </div>
           </div>
@@ -324,17 +328,17 @@ export default function TeacherCoursesPage() {
               setCourseFormError(null);
               setIsCourseModalOpen(true);
             }}
-            className="px-4 py-2.5 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F2C59] font-bold text-xs rounded-xl border border-[#CBD5E1] transition flex items-center gap-2"
+            className="px-4 py-2.5 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F2C59] font-bold text-xs rounded-xl border border-[#CBD5E1] transition-colors flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4 text-[#0F2C59]" />
-            <span>Nouveau Cours</span>
+            <span>Nouveau cours</span>
           </button>
           <button
             onClick={() => handleOpenCreateChapter()}
-            className="px-4 py-2.5 bg-[#0F2C59] hover:bg-[#0F2C59]/90 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2"
+            className="px-4 py-2.5 bg-[#0F2C59] hover:bg-[#0F2C59]/90 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-            <span>Ajouter une Leçon (Chapitre)</span>
+            <Plus className="w-4 h-4 text-[#D4AF37]" />
+            <span>Ajouter une leçon</span>
           </button>
         </div>
       </div>
@@ -345,31 +349,59 @@ export default function TeacherCoursesPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('chapters')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
                 activeTab === 'chapters'
                   ? 'bg-[#0F2C59] text-white shadow-xs'
                   : 'bg-[#F8FAFC] text-[#64748B] hover:text-[#0F2C59]'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Mes Chapitres & Leçons ({filteredChapters.length})</span>
+              <span>Leçons ({filteredChapters.length})</span>
             </button>
             <button
               onClick={() => setActiveTab('courses')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
                 activeTab === 'courses'
                   ? 'bg-[#0F2C59] text-white shadow-xs'
                   : 'bg-[#F8FAFC] text-[#64748B] hover:text-[#0F2C59]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Mes Cours ({filteredCourses.length})</span>
+              <span>Cours ({filteredCourses.length})</span>
             </button>
           </div>
 
-          <span className="text-xs text-[#94A3B8] font-medium">
-            Données en temps réel synchronisées avec Supabase
-          </span>
+          {/* Toggle d'affichage : Grille (4/3/1 cols) ou Lignes */}
+          <div className="inline-flex items-center gap-1 bg-[#F3F5F8] border border-[#E6EAF0] rounded-xl p-1 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              title="Affichage en grille"
+              aria-label="Affichage en grille"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-[#0F2C59] text-white'
+                  : 'text-[#64748B] hover:text-[#0F2C59]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Grille</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              title="Affichage en lignes"
+              aria-label="Affichage en lignes"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-[#0F2C59] text-white'
+                  : 'text-[#64748B] hover:text-[#0F2C59]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Lignes</span>
+            </button>
+          </div>
         </div>
 
         {/* Filters bar */}
@@ -393,7 +425,7 @@ export default function TeacherCoursesPage() {
                   onChange={(e) => setSelectedCourseFilter(e.target.value)}
                   className="w-full bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3 py-2 text-xs text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F2C59]/30"
                 >
-                  <option value="ALL">Tous les cours parents</option>
+                  <option value="ALL">Tous les cours</option>
                   {coursList.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.titre}
@@ -408,7 +440,7 @@ export default function TeacherCoursesPage() {
                   onChange={(e) => setSelectedMatiereFilter(e.target.value)}
                   className="w-full bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3 py-2 text-xs text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F2C59]/30"
                 >
-                  <option value="ALL">Toutes les disciplines</option>
+                  <option value="ALL">Toutes les matières</option>
                   {assignments?.matieres.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.nom}
@@ -445,11 +477,13 @@ export default function TeacherCoursesPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className={viewMode === 'list' ? 'flex flex-col gap-3' : 'grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4'}>
               {filteredChapters.map((ch) => (
                 <div
                   key={ch.id}
-                  className="bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-2xl p-5 shadow-xs transition space-y-3.5 flex flex-col justify-between"
+                  className={`bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-2xl p-4 shadow-xs transition-colors flex flex-col justify-between gap-3 ${
+                    viewMode === 'list' ? 'md:flex-row md:items-center md:gap-4' : ''
+                  }`}
                 >
                   <div>
                     {/* Header info */}
@@ -473,13 +507,13 @@ export default function TeacherCoursesPage() {
                       {ch.titre}
                     </h3>
 
-                    {/* Course link */}
-                    <div className="flex items-center gap-1.5 text-xs text-[#64748B] mt-1 font-medium">
-                      <BookOpen className="w-3.5 h-3.5 text-[#0F2C59]" />
-                      <span className="truncate">{ch.cours?.titre || 'Cours Général'}</span>
-                      {ch.cours?.classe && (
-                        <span className="text-[10px] text-[#94A3B8] bg-[#F1F5F9] px-1.5 py-0.5 rounded">
-                          {ch.cours.classe}
+                    {/* Course link + classe si admin/super_admin ou prof multi-classes */}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B] mt-1 font-medium">
+                      <BookOpen className="w-3.5 h-3.5 text-[#0F2C59] shrink-0" />
+                      <span className="truncate">{ch.cours?.titre || 'Cours général'}</span>
+                      {showClassBadge && (
+                        <span className="text-[10px] font-semibold text-[#0F2C59] bg-[#F3F5F8] border border-[#E6EAF0] px-1.5 py-0.5 rounded">
+                          {ch.cours?.classe || 'Toutes classes'}
                         </span>
                       )}
                     </div>
@@ -506,8 +540,8 @@ export default function TeacherCoursesPage() {
                                 </div>
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="text-[10px] font-bold text-[#15803D] uppercase tracking-wider">Quiz rattaché</span>
-                                    <span className="text-[10px] font-semibold text-[#16A34A] bg-white px-1.5 py-0.2 rounded border border-[#86EFAC]">10 Questions</span>
+                                    <span className="text-[10px] font-semibold text-[#15803D]">Quiz rattaché</span>
+                                    <span className="text-[10px] font-medium text-[#16A34A] bg-white px-1.5 py-0.5 rounded border border-[#86EFAC]">10 questions</span>
                                   </div>
                                   <span className="text-xs font-bold text-[#0F2C59] truncate block mt-0.5">
                                     {attachedQuiz.titre}
@@ -660,20 +694,22 @@ export default function TeacherCoursesPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className={viewMode === 'list' ? 'flex flex-col gap-3' : 'grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4'}>
               {filteredCourses.map((crs) => (
                 <div
                   key={crs.id}
-                  className="bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-2xl p-5 shadow-xs transition flex flex-col justify-between space-y-4"
+                  className="bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-2xl p-4 shadow-xs transition-colors flex flex-col justify-between space-y-3"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFFBEB] text-[#D4AF37] border border-[#D4AF37]/30">
-                        {crs.matiere_nom || 'Discipline'}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#D4AF37]/30">
+                        {crs.matiere_nom || 'Matière'}
                       </span>
-                      <span className="text-[10px] font-semibold text-[#64748B] bg-[#F1F5F9] px-2 py-0.5 rounded">
-                        {crs.classe || 'Toutes classes'}
-                      </span>
+                      {showClassBadge && (
+                        <span className="text-[10px] font-semibold text-[#0F2C59] bg-[#F3F5F8] border border-[#E6EAF0] px-2 py-0.5 rounded">
+                          {crs.classe || 'Toutes classes'}
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="font-bold text-[#0F2C59] text-sm leading-snug">

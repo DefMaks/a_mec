@@ -68,6 +68,28 @@ html.dark {
   }
 }
 
+html.dark .bg-\[\#F0FDF4\] {
+  background-color: rgba(21, 128, 61, 0.14) !important;
+}
+html.dark .border-\[\#BBF7D0\],
+html.dark .border-\[\#86EFAC\] {
+  border-color: rgba(74, 222, 128, 0.3) !important;
+}
+html.dark .bg-\[\#DCFCE7\] {
+  background-color: rgba(21, 128, 61, 0.25) !important;
+}
+html.dark .text-\[\#15803D\],
+html.dark .text-\[\#16A34A\] {
+  color: #4ADE80 !important;
+}
+html.dark .bg-\[\#FFFBEB\] {
+  background-color: rgba(212, 175, 55, 0.12) !important;
+}
+html.dark .text-\[\#B45309\],
+html.dark .text-\[\#92400E\] {
+  color: #FCD34D !important;
+}
+
 /* Custom Utilities for Académie du Salut (ADS) Theme */
 .bg-ads-primary {
   background-color: var(--ads-primary);
